@@ -76,3 +76,10 @@ tauri-plugin-wdio-webdriver = "1"
 [dev-dependencies]
 tempfile = "3"
 zip = "2"
+
+# The E2E harness builds the debug binary. Full debuginfo across the ~22
+# aws-sdk crates balloons the link step and has crashed the CI linker with
+# SIGBUS ("ld terminated with signal 7"). Line-tables keep panic backtraces
+# useful while cutting the link memory/disk footprint dramatically.
+[profile.dev]
+debug = "line-tables-only"
