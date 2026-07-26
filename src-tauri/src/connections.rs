@@ -79,26 +79,16 @@ pub fn make_sdk_config(p: &ConnectionProfile) -> SdkConfig {
         None,
         "profile",
     );
-    // connect_timeout is generous (not the 700ms probe value): under load a
-    // local emulator — or a busy CI runner's dynamodb-local — can take a couple
-    // seconds to accept a fresh connection, and a too-tight timeout surfaces as
-    // a transient DispatchFailure. Endpoint reachability is judged separately by
-    // `probe`, so this only bounds real operations against a chosen endpoint.
     let timeouts = aws_sdk_dynamodb::config::timeout::TimeoutConfig::builder()
-        .connect_timeout(Duration::from_secs(5))
+        .connect_timeout(Duration::from_millis(1500))
         .operation_timeout(Duration::from_secs(30))
         .build();
-    // Retry transient failures (e.g. an emulator dropping an idle keep-alive
-    // connection, surfaced as a DispatchFailure) so a stale pooled connection is
-    // discarded and retried on a fresh one instead of failing the call.
-    let retries = aws_smithy_types::retry::RetryConfig::standard().with_max_attempts(5);
     SdkConfig::builder()
         .behavior_version(BehaviorVersion::latest())
         .endpoint_url(p.endpoint_url.clone())
         .region(Region::new(p.region.clone()))
         .credentials_provider(SharedCredentialsProvider::new(creds))
         .timeout_config(timeouts)
-        .retry_config(retries)
         .http_client(http_client())
         .build()
 }
