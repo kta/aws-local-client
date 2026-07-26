@@ -213,8 +213,9 @@ Rust `commands/elasticache.rs`(SDK: aws-sdk-elasticache):
   ステータスが CREATE_COMPLETE になる → **テンプレート内リソース(SNS トピック等)が
   実際に生成されたことを SDK で裏取り**
 - R73: スタック詳細タブ: リソース / 出力 / パラメータ / イベント / テンプレート(表示)。
-  kumo の ListStackResources 非 XML 応答は実装時に SDK 実測し、必要なら
-  cap `cloudformation.resources` でタブ単位ゲート + 対称テスト
+  リソースは DescribeStackResources(kumo の ListStackResources は非 XML 応答のため)、
+  テンプレートは全エミュレータ対応。出力は cap `cloudformation.outputs` で対称ゲート
+  (kumo は DescribeStacks が Outputs を一切返さないため空表示 `outputs-empty` を検証)
 - R74: スタック更新(テンプレート変更 → UpdateStack → SDK 検証)+ 削除(名前確認 →
   一覧から消滅 + リソースも削除されたことを SDK 検証)
 
@@ -503,8 +504,14 @@ Rust `commands/route53.rs`(SDK: aws-sdk-route53):
 - **Lambda Layers**: localstack:3 は ListLayers を 500 "list index out of range" で返す。
   アプリ側バナー判定と capability プローブの双方で layers-unsupported として扱う。
 - **Athena**: クエリ実行は結果出力先バケットが前提。テストは事前に results バケットを用意する。
-- **floci CFN は stack Parameters を返さない**ため、R73 は resources/outputs/template のみ
-  堅く検証し、parameters/events タブはレンダー確認に留める。
+- **floci CFN は stack Parameters を返さない**ため、R73 の parameters/events タブは
+  レンダー確認に留める。resources/template は堅く検証する。
+- **kumo CFN は制御プレーンのみ**: CreateStack/ListStacks/DescribeStacks/UpdateStack/
+  DeleteStack は動作するが、(1) DescribeStacks が Outputs を一切返さない
+  (cap `cloudformation.outputs` でゲート、R73 は非対応時に空表示 `outputs-empty` を検証)、
+  (2) 空 `Parameters` 配列付きの Create/Update リクエストを「Failed to parse request body」で
+  拒否する。後者はアプリ側で空パラメータ時に `Parameters` フィールドを省略して回避する
+  (`commands/cloudformation.rs` の `to_parameters` が空なら `None` を返す。他エミュレータにも無害)。
 - **MSK(floci = Redpanda)**: クラスタは作成後 ~2s で ACTIVE。一覧はマウント時 1 回フェッチのため、
   E2E は再ナビゲートで状態遷移を観測する。
 

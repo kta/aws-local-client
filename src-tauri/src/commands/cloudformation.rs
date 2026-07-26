@@ -98,16 +98,26 @@ fn all_capabilities() -> Vec<Capability> {
     ]
 }
 
-fn to_parameters(params: &[CfnParameter]) -> Vec<Parameter> {
-    params
-        .iter()
-        .map(|p| {
-            Parameter::builder()
-                .parameter_key(&p.key)
-                .parameter_value(&p.value)
-                .build()
-        })
-        .collect()
+/// Map UI parameters to SDK parameters, sending `None` (rather than an empty
+/// list) when there are none: kumo rejects a CreateStack/UpdateStack request
+/// whose body carries an empty `Parameters` array with a "Failed to parse
+/// request body" ValidationError, while omitting the field entirely is
+/// semantically identical and accepted by every emulator.
+fn to_parameters(params: &[CfnParameter]) -> Option<Vec<Parameter>> {
+    if params.is_empty() {
+        return None;
+    }
+    Some(
+        params
+            .iter()
+            .map(|p| {
+                Parameter::builder()
+                    .parameter_key(&p.key)
+                    .parameter_value(&p.value)
+                    .build()
+            })
+            .collect(),
+    )
 }
 
 pub async fn list_stacks(client: &Client) -> Result<Vec<CfnStackSummary>, AppError> {
@@ -141,7 +151,7 @@ pub async fn create_stack(
         .create_stack()
         .stack_name(name)
         .template_body(template_body)
-        .set_parameters(Some(to_parameters(parameters)))
+        .set_parameters(to_parameters(parameters))
         .set_capabilities(Some(all_capabilities()))
         .send()
         .await
@@ -159,7 +169,7 @@ pub async fn update_stack(
         .update_stack()
         .stack_name(name)
         .template_body(template_body)
-        .set_parameters(Some(to_parameters(parameters)))
+        .set_parameters(to_parameters(parameters))
         .set_capabilities(Some(all_capabilities()))
         .send()
         .await
@@ -495,10 +505,17 @@ mod tests {
                 value: "2".into(),
             },
         ];
-        let mapped = to_parameters(&params);
+        let mapped = to_parameters(&params).expect("non-empty parameters map to Some");
         assert_eq!(mapped.len(), 2);
         assert_eq!(mapped[0].parameter_key(), Some("A"));
         assert_eq!(mapped[0].parameter_value(), Some("1"));
         assert_eq!(mapped[1].parameter_key(), Some("B"));
+    }
+
+    #[test]
+    fn to_parameters_empty_maps_to_none() {
+        // kumo rejects a CreateStack/UpdateStack body with an empty Parameters
+        // array, so an empty input must omit the field (None) rather than send [].
+        assert!(to_parameters(&[]).is_none());
     }
 }

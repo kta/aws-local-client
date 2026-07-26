@@ -143,6 +143,7 @@ export type CapabilityId =
   | "elasticache.describe"
   | "cloudformation.resourceCreation"
   | "cloudformation.resourceReplacement"
+  | "cloudformation.outputs"
   | "sqs.dlqSources"
   | "sfn.updateStateMachine"
   | "sns.topicTags"
@@ -405,6 +406,47 @@ const PROBES: Record<CapabilityId, () => Promise<boolean>> = {
       }
       const topics = await sns.send(new ListTopicsCommand({}));
       return (topics.Topics ?? []).some((t) => t.TopicArn?.includes(topic));
+    } finally {
+      await cfn.send(new DeleteStackCommand({ StackName: stack })).catch(() => {});
+    }
+  },
+
+  // Stack Outputs: ministack/floci/localstack compute and return the stack's
+  // Outputs on DescribeStacks; kumo never returns Outputs at all (measured:
+  // even a static output value comes back undefined), so the detail page's
+  // outputs tab shows its empty state. Create a stack that declares an output,
+  // wait for CREATE_COMPLETE, and check DescribeStacks echoes it back.
+  "cloudformation.outputs": async () => {
+    const cfn = makeCfnClient();
+    const stack = `nlsd-cap-cfnout-${PROBE_STAMP}`;
+    const topic = `nlsd-cap-cfnout-topic-${PROBE_STAMP}`;
+    const template = JSON.stringify({
+      Resources: {
+        ProbeTopic: { Type: "AWS::SNS::Topic", Properties: { TopicName: topic } },
+      },
+      Outputs: { TopicRef: { Value: { Ref: "ProbeTopic" } } },
+    });
+    try {
+      await cfn.send(new CreateStackCommand({ StackName: stack, TemplateBody: template }));
+    } catch (e) {
+      serviceErrorMeansImplemented(e); // re-throws transport errors
+      return false;
+    }
+    try {
+      for (let i = 0; i < 30; i++) {
+        try {
+          const out = await cfn.send(new DescribeStacksCommand({ StackName: stack }));
+          const st = out.Stacks?.[0]?.StackStatus;
+          if (st === "CREATE_COMPLETE") {
+            return (out.Stacks?.[0]?.Outputs ?? []).some((o) => o.OutputKey === "TopicRef");
+          }
+          if (st?.endsWith("_FAILED")) return false;
+        } catch {
+          /* not ready yet */
+        }
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+      return false;
     } finally {
       await cfn.send(new DeleteStackCommand({ StackName: stack })).catch(() => {});
     }

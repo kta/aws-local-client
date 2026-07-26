@@ -94,7 +94,7 @@ supported 側(実フロー検証)と unsupported 側(バナー / エラー UI �
 | R70 | ElastiCache 非対応エミュレータ(localstack:3 = Pro 専用): elasticache-unsupported バナー表示 + 作成ボタン非表示。describe 対応側は一覧が通常描画 | elasticache.e2e.ts#R70: shows the unsupported banner and hides the create action / R70: renders the caches list on a describe-capable emulator [^cap] |
 | R71 | CloudFormation ダッシュボード(スタック数 / 完了 / 失敗 / エクスポート数のサマリ + 「スタックを作成」)+ スタック一覧(名前/ステータス/作成日時) | cloudformation.e2e.ts#R71: dashboard summarises stacks and the list shows a seeded stack |
 | R72 | スタック作成(テンプレート textarea + パラメータ行)→ CREATE_COMPLETE → テンプレート内 SNS トピックが実際に生成されたことを SDK で裏取り。リソース非生成エミュレータ(kumo)では作成が機能維持(エラーなし・一覧掲載) | cloudformation.e2e.ts#R72: UI creates a stack whose SNS topic is really provisioned / R72: stack creation stays functional where resources are not provisioned [^cap] |
-| R73 | スタック詳細タブ(リソース/出力/パラメータ/イベント/テンプレート): リソース(DescribeStackResources)・出力・テンプレートは全エミュレータで裏取り、パラメータ/イベントは描画確認のみ(floci はパラメータ非返却) | cloudformation.e2e.ts#R73: detail tabs show resources, outputs, template, parameters and events |
+| R73 | スタック詳細タブ(リソース/出力/パラメータ/イベント/テンプレート): リソース(DescribeStackResources)・テンプレートは全エミュレータで裏取り、出力は `cloudformation.outputs` で分岐(非対応の kumo は空表示 `outputs-empty` を検証)、パラメータ/イベントは描画確認のみ(floci はパラメータ非返却) | cloudformation.e2e.ts#R73: detail tabs show resources, outputs, template, parameters and events [^cap] |
 | R74 | スタック更新(テンプレート変更 → UpdateStack → SDK でトピック検証)+ 削除(名前確認 → 一覧から消滅 + トピック消滅を SDK 検証)。リソース非生成エミュレータでは更新/削除が機能維持 | cloudformation.e2e.ts#R74: UI updates the template then deletes the stack (resource verified) / R74: update and delete stay functional where resources are not provisioned [^cap] |
 | R75 | ECS クラスター: UI 作成 → 一覧表示(SDK で ACTIVE 検証)→ 名前確認で削除 + ダッシュボード(クラスター数 / サービス数 / 実行中タスク数)。制御プレーン非対応(localstack:3 Pro)なら `ecs-unsupported` バナーで作成非表示 | ecs.e2e.ts#R75: UI creates a cluster, lists it, then deletes it / R75: dashboard shows summary cards on a control-plane-capable emulator / R75: shows the ecs-unsupported banner when the control plane is unsupported [^cap] |
 | R76 | ECS タスク定義: containerDefinitions JSON で登録 → SDK で DescribeTaskDefinition 裏取り → ファミリー:リビジョン一覧 → 行クリックでリビジョン詳細(コンテナ表示)→ 名前確認で登録解除。`ecs.taskDefinitions` でゲート(ListTaskDefinitions 非対応なら `ecs-unsupported` バナー) | ecs.e2e.ts#R76: registers a task definition, shows its detail, then deregisters it [^cap] / R76: shows the ecs-unsupported banner when task definitions are unlistable [^cap] |
@@ -156,6 +156,7 @@ supported 側(実フロー検証)と unsupported 側(バナー / エラー UI �
     | secretsmanager.tags (R67) | ○ | ○ | ○ | ×(TagResource/UntagResource が InvalidAction) |
     | cloudformation.resourceCreation (R72/R74) | ○ | ○ | ○ | ×(制御プレーンのみ・リソース未生成) |
     | cloudformation.resourceReplacement (R74) | ×(UPDATE_COMPLETE だが置換未実行) | ○ | ○ | ×(CI 検証) |
+    | cloudformation.outputs (R73) | ○ | ○ | ○ | ×(DescribeStacks が Outputs を返さない) |
     | ecs.clusters (R75〜R77) | ×(Pro 専用) | ○ | ○ | ○(制御プレーンのみ) |
     | ecs.taskDefinitions (R76) | ×(Pro 専用) | ○ | ○ | ×(ListTaskDefinitions が UnknownOperation) |
     | ecs.services (R77 サービス) | ×(Pro 専用) | ○ | ○ | ×(ListServices が UnknownOperation) |
@@ -194,8 +195,12 @@ supported 側(実フロー検証)と unsupported 側(バナー / エラー UI �
     `api-gateway-unsupported` バナー(kumo は API キー呼び出しを S3 へ誤ルーティングする)。
     R56〜R58 は 4 エミュレータ無条件(REST v1 は全対応)。
     R72/R74 = localstack:3・floci・ministack が実リソース裏取り(supported)、
-    kumo が「機能維持(エラーなし)」側(unsupported)。R71・R73 は無条件
-    (R73 のリソース/出力/テンプレートは DescribeStackResources で全 4 種対応)。
+    kumo が「機能維持(エラーなし)」側(unsupported)。空 Parameters 配列を
+    kumo が拒否する(「Failed to parse request body」)ため、アプリは空パラメータ時に
+    `Parameters` フィールド自体を省略する(他エミュレータにも無害)。R71・R73 は無条件で
+    常に実行され、R73 内で出力行を `cloudformation.outputs` で対称分岐する(対応エミュレータは
+    `output-row-TopicRef`、非対応の kumo は空表示 `outputs-empty`)。
+    リソース/テンプレートは DescribeStackResources / GetTemplate で全 4 種対応。
     R75〜R77 = ministack・floci が ECS 制御プレーンフル(クラスター/タスク定義 CRUD、
     サービス、RunTask/StopTask)、localstack が `ecs-unsupported` バナー(Pro 専用)。
     kumo は制御プレーン部分対応(ListClusters/RegisterTaskDefinition/CreateService/RunTask は

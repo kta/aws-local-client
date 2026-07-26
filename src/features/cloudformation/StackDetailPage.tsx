@@ -152,7 +152,11 @@ export function StackDetailPage() {
               <tbody>
                 {(!detail || detail.outputs.length === 0) && (
                   <tr>
-                    <td colSpan={3} className="p-6 text-center text-[#5f6b7a]">
+                    <td
+                      colSpan={3}
+                      className="p-6 text-center text-[#5f6b7a]"
+                      data-testid="outputs-empty"
+                    >
                       出力がありません。
                     </td>
                   </tr>

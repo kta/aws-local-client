@@ -19,7 +19,7 @@ import {
   waitDisplayed,
 } from "../helpers/app";
 import { makeCfnClient, makeSnsClient } from "../helpers/aws";
-import { expectCovered, gate } from "../helpers/capabilities";
+import { expectCovered, gate, supports } from "../helpers/capabilities";
 
 /**
  * CloudFormation requirements (R71-R74).
@@ -31,10 +31,12 @@ import { expectCovered, gate } from "../helpers/capabilities";
  *   "the templated resource really exists" is gated behind
  *   `cloudformation.resourceCreation`.
  * - Resources come from DescribeStackResources (not ListStackResources, whose
- *   response kumo returns as non-XML the SDK cannot parse); outputs and the
- *   template body come back on every emulator, but floci does not echo stack
- *   Parameters. R73 therefore asserts resources/outputs/template robustly and
- *   only render-checks the parameters/events tabs.
+ *   response kumo returns as non-XML the SDK cannot parse). The template body
+ *   comes back on every emulator, but floci does not echo stack Parameters and
+ *   kumo never computes stack Outputs. R73 therefore asserts resources/template
+ *   robustly, gates the outputs row behind `cloudformation.outputs` (asserting
+ *   the empty state where unsupported), and only render-checks the
+ *   parameters/events tabs.
  */
 describe("cloudformation", () => {
   const cfn: CloudFormationClient = makeCfnClient(E2E_ENDPOINT);
@@ -195,9 +197,16 @@ describe("cloudformation", () => {
     await waitDisplayed(T("resource-row-ProbeTopic"));
     expect(await $(T("resources-table")).getText()).toContain("AWS::SNS::Topic");
 
-    // Outputs tab — outputs come back everywhere.
+    // Outputs tab — emulators that compute stack Outputs (ministack/floci/
+    // localstack) render the Ref output row; kumo never returns Outputs, so the
+    // tab shows its empty state instead. Symmetric branch, no error either way.
     await clickT("tab-outputs");
-    await waitDisplayed(T("output-row-TopicRef"));
+    if (await supports("cloudformation.outputs")) {
+      await waitDisplayed(T("output-row-TopicRef"));
+    } else {
+      await waitDisplayed(T("outputs-empty"));
+    }
+    await expect($(T("error-banner"))).not.toBeExisting();
 
     // Template tab — the body is returned everywhere.
     await clickT("tab-template");
