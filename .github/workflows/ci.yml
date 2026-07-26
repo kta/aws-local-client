@@ -21,19 +21,17 @@ jobs:
 
   rust:
     runs-on: ubuntu-latest
-    services:
-      dynamodb:
-        image: amazon/dynamodb-local
-        ports:
-          - 8000:8000
-      # ministack serves the non-DynamoDB integration tests (SQS/SNS/S3/RDS);
-      # dynamodb-local only speaks DynamoDB and returns non-XML errors otherwise.
-      ministack:
-        image: ministackorg/ministack
-        ports:
-          - 4566:4566
     steps:
       - uses: actions/checkout@v4
+      # Run the emulators as host `docker run` containers rather than GHA
+      # `services:` — the services-network path intermittently reset keep-alive
+      # connections under load (DispatchFailure), while a host-published port
+      # matches the reliable local setup. dynamodb-local speaks only DynamoDB;
+      # ministack serves the SQS/SNS/S3/RDS integration tests.
+      - name: Start emulators
+        run: |
+          docker run -d --name ddb -p 8000:8000 amazon/dynamodb-local
+          docker run -d --name ministack -p 4566:4566 ministackorg/ministack
       - name: Install Tauri system dependencies
         run: |
           sudo apt-get update
@@ -57,9 +55,8 @@ jobs:
         working-directory: src-tauri
       - run: cargo test
         working-directory: src-tauri
-      # The `services:` containers start alongside the job but are not health-gated,
-      # so integration tests can fire before dynamodb-local (8000) / ministack (4566)
-      # accept connections and fail with a DispatchFailure. Wait until both answer.
+      # Wait until both emulators accept connections before the integration
+      # tests fire, so a not-yet-listening container can't cause a DispatchFailure.
       - name: Wait for emulators to accept connections
         run: |
           for url in http://localhost:8000 http://localhost:4566; do
