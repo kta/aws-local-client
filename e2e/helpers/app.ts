@@ -12,7 +12,14 @@ export const E2E_ENDPOINT = process.env.E2E_ENDPOINT ?? "http://localhost:4566";
 /** data-testid selector shorthand. */
 export const T = (id: string) => `[data-testid="${id}"]`;
 
-export async function waitDisplayed(selector: string, timeout = 20000) {
+// The iOS simulator drives the UI through Appium/XCUITest, whose element polling
+// is markedly slower than the desktop embedded WebDriver — a freshly-created row
+// (e.g. R26's topic-link) can take well over the 20s desktop budget to satisfy
+// waitForDisplayed. Give the default wait more room on iOS only (set via the
+// e2e:ios script); an explicit `timeout` argument still wins. No cost on success.
+const DEFAULT_WAIT_MS = process.env.E2E_IOS ? 45000 : 20000;
+
+export async function waitDisplayed(selector: string, timeout = DEFAULT_WAIT_MS) {
   const el = $(selector);
   await el.waitForDisplayed({ timeout });
   return el;
