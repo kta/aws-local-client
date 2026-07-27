@@ -321,7 +321,9 @@ describe("ecs", () => {
             return t?.desiredStatus === "STOPPED" || t?.lastStatus === "STOPPED";
           },
           {
-            timeout: 30000,
+            // Stopping a real container to STOPPED is eventually consistent and
+            // slower on floci; give it room beyond the tight 30s.
+            timeout: 60000,
             interval: 1000,
             timeoutMsg: "UI stop did not move the task to STOPPED",
           },

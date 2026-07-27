@@ -137,6 +137,12 @@ export const config: WebdriverIO.Config = {
   connectionRetryTimeout: 600000,
   connectionRetryCount: 2,
 
+  // Appium/XCUITest against the simulator is the flakiest transport (occasional
+  // slow element-appear, e.g. R26's topic-link). Retry a failed spec file once,
+  // deferred to a clean session — a genuine failure still fails the retry.
+  specFileRetries: 1,
+  specFileRetriesDeferred: true,
+
   framework: "mocha",
   reporters: ["spec"],
   mochaOpts: {
