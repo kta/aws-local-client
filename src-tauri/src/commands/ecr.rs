@@ -263,4 +263,53 @@ mod tests {
         ));
         assert!(!is_unsupported_msg("not found: repository does not exist"));
     }
+
+    #[test]
+    fn is_unsupported_msg_is_case_insensitive() {
+        assert!(is_unsupported_msg("UNKNOWNOPERATION"));
+        assert!(is_unsupported_msg("Not Supported"));
+        assert!(is_unsupported_msg("INVALIDACTION"));
+    }
+
+    #[test]
+    fn is_unsupported_msg_false_for_empty_and_plain_errors() {
+        assert!(!is_unsupported_msg(""));
+        assert!(!is_unsupported_msg("access denied"));
+    }
+
+    #[test]
+    fn from_image_detail_untagged_yields_none_tag() {
+        let d = ImageDetail::builder()
+            .image_digest("sha256:abc")
+            .image_size_in_bytes(512)
+            .build();
+        let mapped = from_image_detail(&d);
+        assert!(mapped.tag.is_none());
+        assert_eq!(mapped.digest.as_deref(), Some("sha256:abc"));
+        assert_eq!(mapped.size_bytes, Some(512));
+        assert!(mapped.pushed_at.is_none());
+    }
+
+    #[test]
+    fn from_image_id_without_tag_yields_none() {
+        let id = ImageIdentifier::builder()
+            .image_digest("sha256:deadbeef")
+            .build();
+        let mapped = from_image_id(&id);
+        assert!(mapped.tag.is_none());
+        assert_eq!(mapped.digest.as_deref(), Some("sha256:deadbeef"));
+        assert!(mapped.size_bytes.is_none());
+    }
+
+    #[test]
+    fn repository_summary_null_created_at_serializes_as_null() {
+        let s = RepositorySummary {
+            name: "r".into(),
+            uri: "uri".into(),
+            arn: "arn".into(),
+            created_at: None,
+        };
+        let v = serde_json::to_value(&s).unwrap();
+        assert!(v["createdAt"].is_null());
+    }
 }

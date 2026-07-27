@@ -612,4 +612,211 @@ mod tests {
         assert_eq!(v["sizeBytes"], 1024);
         assert_eq!(v["createdAt"], "2026-07-14T00:00:00Z");
     }
+
+    #[test]
+    fn backup_summary_omits_optionals_when_none() {
+        let b = BackupSummary {
+            backup_arn: "arn".into(),
+            backup_name: "b".into(),
+            table_name: "t".into(),
+            status: "CREATING".into(),
+            size_bytes: None,
+            created_at: None,
+        };
+        let v = serde_json::to_value(&b).unwrap();
+        assert!(v["sizeBytes"].is_null());
+        assert!(v["createdAt"].is_null());
+    }
+
+    #[test]
+    fn scalar_type_maps_known_types() {
+        assert_eq!(scalar_type("S").unwrap().as_str(), "S");
+        assert_eq!(scalar_type("N").unwrap().as_str(), "N");
+        assert_eq!(scalar_type("B").unwrap().as_str(), "B");
+    }
+
+    #[test]
+    fn scalar_type_rejects_unknown_type() {
+        let err = scalar_type("X").unwrap_err();
+        match err {
+            AppError::Validation(m) => assert!(m.contains("unknown attr type: X")),
+            other => panic!("expected Validation, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn key_def_serializes_camel_case() {
+        let k = KeyDef {
+            name: "pk".into(),
+            key_type: "HASH".into(),
+            attr_type: "S".into(),
+        };
+        let v = serde_json::to_value(&k).unwrap();
+        assert_eq!(v["name"], "pk");
+        assert_eq!(v["keyType"], "HASH");
+        assert_eq!(v["attrType"], "S");
+    }
+
+    #[test]
+    fn index_detail_serializes_camel_case() {
+        let idx = IndexDetail {
+            name: "gsi1".into(),
+            keys: vec![KeyDef {
+                name: "gpk".into(),
+                key_type: "HASH".into(),
+                attr_type: "N".into(),
+            }],
+        };
+        let v = serde_json::to_value(&idx).unwrap();
+        assert_eq!(v["name"], "gsi1");
+        assert_eq!(v["keys"][0]["name"], "gpk");
+        assert_eq!(v["keys"][0]["keyType"], "HASH");
+        assert_eq!(v["keys"][0]["attrType"], "N");
+    }
+
+    #[test]
+    fn table_detail_serializes_camel_case() {
+        let t = TableDetail {
+            name: "users".into(),
+            status: "ACTIVE".into(),
+            item_count: 42,
+            size_bytes: 8192,
+            keys: vec![KeyDef {
+                name: "id".into(),
+                key_type: "HASH".into(),
+                attr_type: "S".into(),
+            }],
+            gsis: vec![IndexDetail {
+                name: "by-email".into(),
+                keys: vec![],
+            }],
+            lsis: vec![],
+        };
+        let v = serde_json::to_value(&t).unwrap();
+        assert_eq!(v["name"], "users");
+        assert_eq!(v["status"], "ACTIVE");
+        assert_eq!(v["itemCount"], 42);
+        assert_eq!(v["sizeBytes"], 8192);
+        assert_eq!(v["keys"][0]["name"], "id");
+        assert_eq!(v["gsis"][0]["name"], "by-email");
+        assert!(v["lsis"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn page_result_serializes_camel_case() {
+        let r = PageResult {
+            items: vec![json!({"pk": {"S": "a"}})],
+            last_key: Some(json!({"pk": {"S": "a"}})),
+            count: 1,
+            scanned_count: 5,
+        };
+        let v = serde_json::to_value(&r).unwrap();
+        assert_eq!(v["items"][0]["pk"]["S"], "a");
+        assert_eq!(v["lastKey"]["pk"]["S"], "a");
+        assert_eq!(v["count"], 1);
+        assert_eq!(v["scannedCount"], 5);
+    }
+
+    #[test]
+    fn page_result_last_key_null_when_none() {
+        let r = PageResult {
+            items: vec![],
+            last_key: None,
+            count: 0,
+            scanned_count: 0,
+        };
+        let v = serde_json::to_value(&r).unwrap();
+        assert!(v["lastKey"].is_null());
+        assert!(v["items"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn scan_request_deserializes_camel_case() {
+        let req: ScanRequest = serde_json::from_value(json!({
+            "tableName": "users",
+            "limit": 25,
+            "startKey": {"pk": {"S": "a"}},
+            "filter": {"attr": "name", "op": "eq", "value": {"S": "bob"}}
+        }))
+        .unwrap();
+        assert_eq!(req.table_name, "users");
+        assert_eq!(req.limit, 25);
+        assert!(req.start_key.is_some());
+        let f = req.filter.unwrap();
+        assert_eq!(f.attr, "name");
+        assert_eq!(f.op, "eq");
+        assert_eq!(f.value["S"], "bob");
+    }
+
+    #[test]
+    fn scan_request_optional_fields_default_to_none() {
+        let req: ScanRequest = serde_json::from_value(json!({
+            "tableName": "users",
+            "limit": 10
+        }))
+        .unwrap();
+        assert!(req.start_key.is_none());
+        assert!(req.filter.is_none());
+    }
+
+    #[test]
+    fn query_request_deserializes_camel_case() {
+        let req: QueryRequest = serde_json::from_value(json!({
+            "tableName": "events",
+            "indexName": "by-date",
+            "pkName": "userId",
+            "pkValue": {"S": "u1"},
+            "sk": {"name": "ts", "op": "begins_with", "value": {"S": "2026"}},
+            "limit": 50,
+            "startKey": null
+        }))
+        .unwrap();
+        assert_eq!(req.table_name, "events");
+        assert_eq!(req.index_name.as_deref(), Some("by-date"));
+        assert_eq!(req.pk_name, "userId");
+        assert_eq!(req.pk_value["S"], "u1");
+        let sk = req.sk.unwrap();
+        assert_eq!(sk.name, "ts");
+        assert_eq!(sk.op, "begins_with");
+        assert_eq!(sk.value["S"], "2026");
+        assert_eq!(req.limit, 50);
+        assert!(req.start_key.is_none());
+    }
+
+    #[test]
+    fn create_table_request_deserializes_with_gsis() {
+        let req: CreateTableRequest = serde_json::from_value(json!({
+            "tableName": "orders",
+            "pk": {"name": "id", "attrType": "S"},
+            "sk": {"name": "ts", "attrType": "N"},
+            "gsis": [
+                {"name": "by-user", "pk": {"name": "userId", "attrType": "S"}, "sk": null}
+            ]
+        }))
+        .unwrap();
+        assert_eq!(req.table_name, "orders");
+        assert_eq!(req.pk.name, "id");
+        assert_eq!(req.pk.attr_type, "S");
+        let sk = req.sk.unwrap();
+        assert_eq!(sk.name, "ts");
+        assert_eq!(sk.attr_type, "N");
+        assert_eq!(req.gsis.len(), 1);
+        assert_eq!(req.gsis[0].name, "by-user");
+        assert_eq!(req.gsis[0].pk.name, "userId");
+        assert!(req.gsis[0].sk.is_none());
+    }
+
+    #[test]
+    fn create_table_request_deserializes_without_sk_or_gsis() {
+        let req: CreateTableRequest = serde_json::from_value(json!({
+            "tableName": "simple",
+            "pk": {"name": "id", "attrType": "S"},
+            "sk": null,
+            "gsis": []
+        }))
+        .unwrap();
+        assert_eq!(req.table_name, "simple");
+        assert!(req.sk.is_none());
+        assert!(req.gsis.is_empty());
+    }
 }

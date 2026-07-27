@@ -572,4 +572,43 @@ mod tests {
         let v = serde_json::to_value(&bare).unwrap();
         assert!(v["description"].is_null());
     }
+
+    #[test]
+    fn iso_handles_none() {
+        assert_eq!(iso(None), None);
+    }
+
+    #[test]
+    fn iso_formats_epoch() {
+        let dt = aws_smithy_types::DateTime::from_secs(0);
+        assert_eq!(iso(Some(&dt)), Some("1970-01-01T00:00:00Z".to_string()));
+    }
+
+    #[test]
+    fn cognito_user_null_optionals_serialize_as_null() {
+        let u = CognitoUser {
+            username: "bob".into(),
+            status: None,
+            enabled: false,
+            email: None,
+            created_at: None,
+        };
+        let v = serde_json::to_value(&u).unwrap();
+        assert_eq!(v["username"], "bob");
+        assert_eq!(v["enabled"], false);
+        assert!(v["status"].is_null());
+        assert!(v["email"].is_null());
+        assert!(v["createdAt"].is_null());
+    }
+
+    #[test]
+    fn user_pool_summary_null_created_at() {
+        let s = UserPoolSummary {
+            id: "id".into(),
+            name: "n".into(),
+            created_at: None,
+        };
+        let v = serde_json::to_value(&s).unwrap();
+        assert!(v["createdAt"].is_null());
+    }
 }

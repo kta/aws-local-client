@@ -247,4 +247,37 @@ mod tests {
         assert!(s.number_of_broker_nodes.is_none());
         assert!(s.kafka_version.is_none());
     }
+
+    #[test]
+    fn bootstrap_brokers_both_none_roundtrips() {
+        let b = BootstrapBrokers {
+            plaintext: None,
+            tls: None,
+        };
+        let v = serde_json::to_value(&b).unwrap();
+        assert!(v["plaintext"].is_null());
+        assert!(v["tls"].is_null());
+        let back: BootstrapBrokers = serde_json::from_value(v).unwrap();
+        assert_eq!(back, b);
+    }
+
+    #[test]
+    fn bootstrap_brokers_deserializes_from_missing_fields() {
+        let back: BootstrapBrokers = serde_json::from_value(serde_json::json!({})).unwrap();
+        assert!(back.plaintext.is_none());
+        assert!(back.tls.is_none());
+    }
+
+    #[test]
+    fn to_summary_missing_kafka_version_yields_none() {
+        // Broker software info present but without a kafka version string.
+        let info = ClusterInfo::builder()
+            .cluster_name("nv")
+            .current_broker_software_info(
+                aws_sdk_kafka::types::BrokerSoftwareInfo::builder().build(),
+            )
+            .build();
+        let s = to_summary(&info);
+        assert!(s.kafka_version.is_none());
+    }
 }

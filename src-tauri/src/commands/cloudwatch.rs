@@ -244,4 +244,40 @@ mod tests {
             Some("1970-01-01T00:00:00Z".to_string())
         );
     }
+
+    #[test]
+    fn millis_to_iso_converts_nonzero_epoch_millis() {
+        // 1_500_000_000_000 ms == 2017-07-14T02:40:00Z
+        assert_eq!(
+            millis_to_iso(Some(1_500_000_000_000)),
+            Some("2017-07-14T02:40:00Z".to_string())
+        );
+    }
+
+    #[test]
+    fn log_group_null_retention_serializes_as_null() {
+        let g = LogGroup {
+            name: "/nlsd/app".into(),
+            retention_in_days: None,
+            stored_bytes: 0,
+            created_at: None,
+        };
+        let v = serde_json::to_value(&g).unwrap();
+        assert!(v["retentionInDays"].is_null());
+        assert!(v["createdAt"].is_null());
+        assert_eq!(v["storedBytes"], 0);
+    }
+
+    #[test]
+    fn log_event_null_stream_serializes_as_null() {
+        let e = LogEvent {
+            timestamp: None,
+            message: "boot".into(),
+            stream: None,
+        };
+        let v = serde_json::to_value(&e).unwrap();
+        assert_eq!(v["message"], "boot");
+        assert!(v["timestamp"].is_null());
+        assert!(v["stream"].is_null());
+    }
 }

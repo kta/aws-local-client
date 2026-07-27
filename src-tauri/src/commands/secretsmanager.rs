@@ -441,4 +441,80 @@ mod tests {
         assert!(is_unsupported_msg("pro feature"));
         assert!(!is_unsupported_msg("not found: no such secret"));
     }
+
+    #[test]
+    fn is_unsupported_msg_is_case_insensitive() {
+        assert!(is_unsupported_msg(
+            "The action IS NOT VALID for this endpoint"
+        ));
+        assert!(is_unsupported_msg("UnknownOperation"));
+        assert!(is_unsupported_msg("Not Yet Implemented"));
+    }
+
+    #[test]
+    fn is_unsupported_msg_matches_remaining_signatures() {
+        assert!(is_unsupported_msg("unknown operation"));
+        assert!(is_unsupported_msg("not yet implemented"));
+        assert!(is_unsupported_msg("InvalidAction"));
+    }
+
+    #[test]
+    fn is_unsupported_msg_false_for_empty_and_plain_errors() {
+        assert!(!is_unsupported_msg(""));
+        assert!(!is_unsupported_msg("access denied"));
+    }
+
+    #[test]
+    fn fmt_date_handles_none() {
+        assert_eq!(fmt_date(None), None);
+    }
+
+    #[test]
+    fn fmt_date_formats_epoch() {
+        let dt = DateTime::from_secs(0);
+        assert_eq!(
+            fmt_date(Some(&dt)),
+            Some("1970-01-01T00:00:00Z".to_string())
+        );
+    }
+
+    #[test]
+    fn secret_summary_null_optionals_serialize_as_null() {
+        let s = SecretSummary {
+            name: "s".into(),
+            arn: "arn".into(),
+            description: None,
+            last_changed_date: None,
+        };
+        let v = serde_json::to_value(&s).unwrap();
+        assert!(v["description"].is_null());
+        assert!(v["lastChangedDate"].is_null());
+    }
+
+    #[test]
+    fn secret_detail_empty_tags_serialize_as_empty_array() {
+        let d = SecretDetail {
+            name: "s".into(),
+            arn: "arn".into(),
+            description: None,
+            created_date: None,
+            last_changed_date: None,
+            tags: vec![],
+        };
+        let v = serde_json::to_value(&d).unwrap();
+        assert!(v["tags"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn secret_value_null_optionals_serialize_as_null() {
+        let val = SecretValue {
+            secret_string: None,
+            version_id: None,
+            created_date: None,
+        };
+        let v = serde_json::to_value(&val).unwrap();
+        assert!(v["secretString"].is_null());
+        assert!(v["versionId"].is_null());
+        assert!(v["createdDate"].is_null());
+    }
 }
