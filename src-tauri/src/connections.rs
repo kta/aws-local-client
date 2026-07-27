@@ -89,7 +89,30 @@ pub fn make_sdk_config(p: &ConnectionProfile) -> SdkConfig {
         .region(Region::new(p.region.clone()))
         .credentials_provider(SharedCredentialsProvider::new(creds))
         .timeout_config(timeouts)
+        .http_client(http_client())
         .build()
+}
+
+/// Build a plain-HTTP client for AWS SDK calls.
+///
+/// The SDK's default (HTTPS) connector builds a rustls client that loads the
+/// platform trust store via `rustls_native_certs::load_native_certs()`. That
+/// call hangs on the iOS simulator, so every AWS request blocks indefinitely —
+/// the connect timeout never even fires. Local AWS emulators are always plain
+/// `http://`, so a plain-HTTP connector (which never touches the trust store)
+/// both fixes iOS and is fully correct for every supported endpoint.
+///
+/// A fresh client is built per SDK config rather than shared process-wide. A
+/// shared hyper client binds its background I/O task to whichever tokio runtime
+/// first initialized it; every `#[tokio::test]` spins up — and then drops — its
+/// own current-thread runtime, so a later test reusing the shared pool after
+/// its owning runtime is gone fails with `DispatchFailure(DispatchGone,
+/// "runtime dropped the dispatch task")`. Building per config keeps each pool
+/// bound to the runtime that actually drives it. The app runs a single runtime,
+/// so the only cost is one connection pool per service client — negligible for
+/// localhost emulators.
+fn http_client() -> aws_smithy_runtime_api::client::http::SharedHttpClient {
+    aws_smithy_http_client::Builder::new().build_http()
 }
 
 pub fn make_client(p: &ConnectionProfile) -> aws_sdk_dynamodb::Client {
