@@ -23,8 +23,10 @@ concurrency:
 # wall-clock; compute is free on a public repo). Each shard runs on its own
 # runner with its own emulator, so there is no cross-shard state contention, and
 # the per-spec-file coverage guard (expectCovered) stays satisfied within a
-# shard. Shard counts: linux 5, ios 6, windows 5, macos unsharded. If you
-# change a shard count, update the matching `/N` in that job's run step too.
+# shard. Shard counts: linux 5, ios 4, windows 5, macos unsharded (iOS is
+# capped at 4 so 4 iOS shards + 1 e2e-macos job = 5 macOS runners, within the
+# macOS concurrency cap). If you change a shard count, update the matching `/N`
+# in that job's run step too.
 
 jobs:
   # Emulator-compatibility matrix: run the full suite against all four docker
@@ -149,19 +151,20 @@ jobs:
 
   # iOS: the same spec suite driven through Appium/XCUITest against the Tauri
   # app's WKWebView in the iOS simulator (see e2e/wdio.ios.conf.ts). This is the
-  # slowest path (Appium per-spec latency dominates), so it is split into 6
-  # shards — each on its own macOS runner + simulator. Uses the pip ministack
-  # like the other non-Linux jobs (no docker on macOS runners).
+  # slowest path (Appium per-spec latency dominates), so it is split into 4
+  # shards — each on its own macOS runner + simulator. Held to 4 so the macOS
+  # footprint (4 iOS shards + the single e2e-macos job = 5) stays within the
+  # macOS runner concurrency cap and no shard queues behind it. Uses the pip
+  # ministack like the other non-Linux jobs (no docker on macOS runners).
   e2e-ios:
     runs-on: macos-latest
-    # iOS shard ≈ build 10m + WDA 1m + tests ~6m; cap generously (the clock
-    # starts when the job runs, not while it queues behind the macOS runner
-    # concurrency limit) so a stuck simulator session fails fast.
+    # iOS shard ≈ build 10m + WDA 1m + tests ~9m; cap generously so a stuck
+    # simulator session fails the shard fast.
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
 
@@ -193,8 +196,8 @@ jobs:
       - name: Pre-build WebDriverAgent
         run: npx appium driver run xcuitest build-wda
 
-      - name: Run iOS E2E suite (shard ${{ matrix.shard }}/6)
-        run: npm run e2e:ios -- --shard ${{ matrix.shard }}/6
+      - name: Run iOS E2E suite (shard ${{ matrix.shard }}/4)
+        run: npm run e2e:ios -- --shard ${{ matrix.shard }}/4
         env:
           E2E_ENDPOINT: http://localhost:4566
 
