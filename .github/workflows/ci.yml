@@ -5,6 +5,12 @@ on:
     branches: [main, develop]
   pull_request:
 
+# One CI run per ref: a new push to the same PR cancels the previous run so we
+# never burn a runner finishing a superseded commit.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   frontend:
     runs-on: ubuntu-latest
