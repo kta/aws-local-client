@@ -23,21 +23,25 @@ concurrency:
 # wall-clock; compute is free on a public repo). Each shard runs on its own
 # runner with its own emulator, so there is no cross-shard state contention, and
 # the per-spec-file coverage guard (expectCovered) stays satisfied within a
-# shard. If you change a shard count, update the matching `/N` in its run step.
+# shard. Shard counts: linux 5, ios 6, windows 5, macos unsharded. If you
+# change a shard count, update the matching `/N` in that job's run step too.
 
 jobs:
   # Emulator-compatibility matrix: run the full suite against all four docker
-  # emulators on Linux, split into 3 shards each (test execution — not the
+  # emulators on Linux, split into 5 shards each (test execution — not the
   # sub-minute cached build — is the cost). Emulator compatibility is a
   # network-protocol concern and therefore OS-independent (see plan Global
   # Constraints).
   e2e-linux:
     runs-on: ubuntu-latest
+    # Each shard is ~10 min; cap well above that so a hung spec fails the shard
+    # fast instead of holding a runner for the 6h GitHub default.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         emulator: [localstack, floci, ministack, kumo]
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
 
@@ -73,8 +77,8 @@ jobs:
       - name: Build debug app binary
         run: npm run e2e:build
 
-      - name: Run E2E suite (shard ${{ matrix.shard }}/3)
-        run: xvfb-run --auto-servernum npm run e2e -- --shard ${{ matrix.shard }}/3
+      - name: Run E2E suite (shard ${{ matrix.shard }}/5)
+        run: xvfb-run --auto-servernum npm run e2e -- --shard ${{ matrix.shard }}/5
         env:
           E2E_ENDPOINT: http://localhost:4566
 
@@ -98,6 +102,7 @@ jobs:
   # overhead without shortening the E2E critical path, which is iOS).
   e2e-macos:
     runs-on: macos-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -144,15 +149,19 @@ jobs:
 
   # iOS: the same spec suite driven through Appium/XCUITest against the Tauri
   # app's WKWebView in the iOS simulator (see e2e/wdio.ios.conf.ts). This is the
-  # slowest path (Appium per-spec latency dominates), so it is split into 4
+  # slowest path (Appium per-spec latency dominates), so it is split into 6
   # shards — each on its own macOS runner + simulator. Uses the pip ministack
   # like the other non-Linux jobs (no docker on macOS runners).
   e2e-ios:
     runs-on: macos-latest
+    # iOS shard ≈ build 10m + WDA 1m + tests ~6m; cap generously (the clock
+    # starts when the job runs, not while it queues behind the macOS runner
+    # concurrency limit) so a stuck simulator session fails fast.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
 
@@ -184,8 +193,8 @@ jobs:
       - name: Pre-build WebDriverAgent
         run: npx appium driver run xcuitest build-wda
 
-      - name: Run iOS E2E suite (shard ${{ matrix.shard }}/4)
-        run: npm run e2e:ios -- --shard ${{ matrix.shard }}/4
+      - name: Run iOS E2E suite (shard ${{ matrix.shard }}/6)
+        run: npm run e2e:ios -- --shard ${{ matrix.shard }}/6
         env:
           E2E_ENDPOINT: http://localhost:4566
 
@@ -205,14 +214,17 @@ jobs:
           if-no-files-found: ignore
 
   # OS-compatibility check on Windows with a pip-launched ministack, split into
-  # 3 shards. Git Bash is available on windows runners, so use `shell: bash` for
+  # 5 shards. Git Bash is available on windows runners, so use `shell: bash` for
   # the emulator.sh invocations.
   e2e-windows:
     runs-on: windows-latest
+    # Windows runners are the slowest; a shard is ~8-12 min. Cap so a failing
+    # spec's widened waits + retry can't stretch a shard toward the 6h default.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
 
@@ -237,8 +249,8 @@ jobs:
       - name: Build debug app binary
         run: npm run e2e:build
 
-      - name: Run E2E suite (shard ${{ matrix.shard }}/3)
-        run: npm run e2e -- --shard ${{ matrix.shard }}/3
+      - name: Run E2E suite (shard ${{ matrix.shard }}/5)
+        run: npm run e2e -- --shard ${{ matrix.shard }}/5
         env:
           E2E_ENDPOINT: http://localhost:4566
 
