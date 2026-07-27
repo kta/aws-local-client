@@ -23,12 +23,12 @@ concurrency:
 # wall-clock; compute is free on a public repo). Each shard runs on its own
 # runner with its own emulator, so there is no cross-shard state contention, and
 # the per-spec-file coverage guard (expectCovered) stays satisfied within a
-# shard. Shard counts: e2e-linux 4 emulators x 2 = 8, e2e-windows 5, e2e-ios 6,
+# shard. Shard counts: e2e-linux 4 emulators x 2 = 8, e2e-windows 5, e2e-ios 5,
 # e2e-macos 1 (plus frontend + rust in ci.yml). GitHub queues anything past the
 # account concurrency limits (in particular macOS is capped at ~5 concurrent, so
-# some of the 7 macOS jobs = 6 iOS + 1 macOS queue and start as fast ones free a
-# slot). If you change a shard count, update the matching `/N` in that job's run
-# step too.
+# one of the 6 macOS jobs = 5 iOS + 1 macOS queues and starts as a fast one frees
+# a slot). If you change a shard count, update the matching `/N` in that job's
+# run step too.
 
 jobs:
   # Emulator-compatibility matrix: run the full suite against all four docker
@@ -154,21 +154,21 @@ jobs:
 
   # iOS: the same spec suite driven through Appium/XCUITest against the Tauri
   # app's WKWebView in the iOS simulator (see e2e/wdio.ios.conf.ts). This is the
-  # slowest path (Appium per-spec latency dominates), so it is split into 6
-  # shards — each on its own macOS runner + simulator. 6 iOS shards + the single
-  # e2e-macos job = 7 macOS jobs, above the 5 macOS-runner concurrency cap; the
-  # 2 that queue start as the fast jobs (e2e-macos, the shorter shards) free a
-  # slot, which still beats fewer/longer shards. Uses the pip ministack like the
-  # other non-Linux jobs (no docker on macOS runners).
+  # slowest path (Appium per-spec latency dominates), so it is split into 5
+  # shards — each on its own macOS runner + simulator. 5 iOS shards + the single
+  # e2e-macos job = 6 macOS jobs, one above the ~5 macOS-runner concurrency cap;
+  # the one that queues starts as a fast job (e2e-macos or a shorter shard) frees
+  # a slot. Uses the pip ministack like the other non-Linux jobs (no docker on
+  # macOS runners).
   e2e-ios:
     runs-on: macos-latest
-    # iOS shard ≈ build 10m + WDA 1m + tests ~6m; cap generously so a stuck
+    # iOS shard ≈ build 10m + WDA 1m + tests ~7m; cap generously so a stuck
     # simulator session fails the shard fast.
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
 
@@ -200,8 +200,8 @@ jobs:
       - name: Pre-build WebDriverAgent
         run: npx appium driver run xcuitest build-wda
 
-      - name: Run iOS E2E suite (shard ${{ matrix.shard }}/6)
-        run: npm run e2e:ios -- --shard ${{ matrix.shard }}/6
+      - name: Run iOS E2E suite (shard ${{ matrix.shard }}/5)
+        run: npm run e2e:ios -- --shard ${{ matrix.shard }}/5
         env:
           E2E_ENDPOINT: http://localhost:4566
 
