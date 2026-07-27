@@ -308,4 +308,55 @@ mod tests {
             assert_eq!(ParameterType::from(name).as_str(), name);
         }
     }
+
+    #[test]
+    fn type_to_string_handles_none() {
+        assert_eq!(type_to_string(None), "");
+    }
+
+    #[test]
+    fn type_to_string_maps_known_type() {
+        let t = ParameterType::SecureString;
+        assert_eq!(type_to_string(Some(&t)), "SecureString");
+    }
+
+    #[test]
+    fn fmt_date_handles_none() {
+        assert_eq!(fmt_date(None), None);
+    }
+
+    #[test]
+    fn fmt_date_formats_epoch() {
+        let dt = aws_smithy_types::DateTime::from_secs(0);
+        assert_eq!(
+            fmt_date(Some(&dt)),
+            Some("1970-01-01T00:00:00Z".to_string())
+        );
+    }
+
+    #[test]
+    fn put_request_deserializes_without_description() {
+        let json = serde_json::json!({
+            "name": "/app/flag",
+            "value": "on",
+            "type": "String",
+            "overwrite": false
+        });
+        let req: PutParameterRequest = serde_json::from_value(json).unwrap();
+        assert_eq!(req.name, "/app/flag");
+        assert!(!req.overwrite);
+        assert!(req.description.is_none());
+    }
+
+    #[test]
+    fn parameter_summary_null_last_modified_serializes_as_null() {
+        let s = ParameterSummary {
+            name: "/app/x".into(),
+            param_type: "String".into(),
+            version: 1,
+            last_modified: None,
+        };
+        let v = serde_json::to_value(&s).unwrap();
+        assert!(v["lastModified"].is_null());
+    }
 }

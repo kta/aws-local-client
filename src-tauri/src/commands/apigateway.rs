@@ -488,4 +488,55 @@ mod tests {
             Some("arn:aws:lambda:us-east-1:000000000000:function:fn")
         );
     }
+
+    #[test]
+    fn fmt_date_handles_none() {
+        assert_eq!(fmt_date(None), None);
+    }
+
+    #[test]
+    fn fmt_date_formats_epoch() {
+        let dt = DateTime::from_secs(0);
+        assert_eq!(
+            fmt_date(Some(&dt)),
+            Some("1970-01-01T00:00:00Z".to_string())
+        );
+    }
+
+    #[test]
+    fn api_resource_empty_methods_serialize_as_empty_array() {
+        let r = ApiResource {
+            id: "root".into(),
+            path: "/".into(),
+            parent_id: None,
+            methods: vec![],
+        };
+        let v = serde_json::to_value(&r).unwrap();
+        assert!(v["parentId"].is_null());
+        assert!(v["methods"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn api_summary_null_optionals() {
+        let s = ApiSummary {
+            id: "id".into(),
+            name: "n".into(),
+            description: None,
+            created_date: None,
+        };
+        let v = serde_json::to_value(&s).unwrap();
+        assert!(v["description"].is_null());
+        assert!(v["createdDate"].is_null());
+    }
+
+    #[test]
+    fn method_integration_lambda_proxy_with_explicit_null_arn() {
+        let mi: MethodIntegration = serde_json::from_value(serde_json::json!({
+            "kind": "lambdaProxy",
+            "lambdaArn": Value::Null
+        }))
+        .unwrap();
+        assert_eq!(mi.kind, "lambdaProxy");
+        assert!(mi.lambda_arn.is_none());
+    }
 }

@@ -48,14 +48,14 @@ jobs:
         emulator: [localstack, floci, ministack, kumo]
         shard: [1, 2]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install Tauri system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libgtk-3-dev
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -93,7 +93,7 @@ jobs:
 
       - name: Upload wdio logs and screenshots
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: e2e-linux-${{ matrix.emulator }}-shard${{ matrix.shard }}-artifacts
           path: |
@@ -106,12 +106,15 @@ jobs:
   # ~5 min, so it stays unsharded (sharding would only add fixed per-job
   # overhead without shortening the E2E critical path, which is iOS).
   e2e-macos:
-    runs-on: macos-latest
+    # macos-26 (a numbered label) is an Apple Silicon (arm64) runner — the plain
+    # numbered images are ARM; only the `-large` variants are Intel. Pinned to
+    # the newest image rather than the conservative `macos-latest` alias.
+    runs-on: macos-26
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -144,7 +147,7 @@ jobs:
 
       - name: Upload wdio logs and screenshots
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: e2e-macos-artifacts
           path: |
@@ -161,7 +164,11 @@ jobs:
   # a slot. Uses the pip ministack like the other non-Linux jobs (no docker on
   # macOS runners).
   e2e-ios:
-    runs-on: macos-latest
+    # Apple Silicon (arm64) runner — the numbered macOS images are ARM (only the
+    # `-large` variants are Intel), which natively matches the arm64
+    # aarch64-apple-ios-sim build/simulator. Newest image, not the macos-latest
+    # alias.
+    runs-on: macos-26
     # iOS shard ≈ build 10m + WDA 1m + tests ~7m; cap generously so a stuck
     # simulator session fails the shard fast.
     timeout-minutes: 40
@@ -170,9 +177,9 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -212,7 +219,7 @@ jobs:
 
       - name: Upload wdio logs and screenshots
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: e2e-ios-shard${{ matrix.shard }}-artifacts
           path: |
@@ -233,9 +240,9 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -277,7 +284,7 @@ jobs:
 
       - name: Upload wdio logs and screenshots
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: e2e-windows-shard${{ matrix.shard }}-artifacts
           path: |

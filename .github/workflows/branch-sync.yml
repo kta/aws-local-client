@@ -1,0 +1,65 @@
+name: Branch sync PRs
+
+# Keep the two long-lived branches in sync via automatic pull requests
+# (Git Flow promotion + back-merge), so a merge is never silently lost:
+#   - a merge into develop  -> open/refresh a "promote develop -> main" PR
+#   - a merge into main      -> open/refresh a "back-merge main -> develop" PR
+# A PR is only opened when the head branch is actually ahead of the base
+# (ahead_by > 0); when the branches already match, the job is a no-op. If a PR
+# for that direction is already open it just tracks its branch, so we never
+# stack duplicates. This converges (once merged both ways, ahead_by hits 0), so
+# there is no promotion/back-merge loop.
+
+on:
+  push:
+    branches: [develop, main]
+
+# Least privilege: only what `gh pr` needs.
+permissions:
+  contents: read
+  pull-requests: write
+
+# One reconcile per branch at a time; don't cancel an in-flight PR creation.
+concurrency:
+  group: branch-sync-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open or refresh the promotion / back-merge PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          # Direction depends on which branch received the merge/commit.
+          if [ "${{ github.ref_name }}" = "develop" ]; then
+            head=develop; base=main;    title="Promote develop → main"
+          else
+            head=main;    base=develop; title="Back-merge main → develop"
+          fi
+
+          # Compare via the API (no checkout needed). ahead_by = commits on head
+          # that base does not have yet.
+          ahead=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${base}...${head}" --jq '.ahead_by')
+          echo "${head} is ${ahead} commit(s) ahead of ${base}."
+          if [ "${ahead}" -eq 0 ]; then
+            echo "Branches already in sync — nothing to open."
+            exit 0
+          fi
+
+          # An existing open PR for this exact head->base already tracks the
+          # branch as it moves, so don't open a second one.
+          open_count=$(gh pr list --repo "${GITHUB_REPOSITORY}" \
+            --base "${base}" --head "${head}" --state open --json number --jq 'length')
+          if [ "${open_count}" -ne 0 ]; then
+            echo "An open ${head} → ${base} PR already exists; it updates itself."
+            exit 0
+          fi
+
+          gh pr create --repo "${GITHUB_REPOSITORY}" \
+            --base "${base}" --head "${head}" \
+            --title "${title}" \
+            --body "Automated ${head} → ${base} sync PR (${ahead} commit(s) ahead), opened by \`.github/workflows/branch-sync.yml\`. Review and merge to keep the branches in sync."

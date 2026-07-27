@@ -216,4 +216,37 @@ mod tests {
         assert!(mapped.processing);
         assert!(!mapped.created);
     }
+
+    #[test]
+    fn domain_summary_null_engine_version_serializes_as_null() {
+        let s = DomainSummary {
+            name: "logs".into(),
+            engine_version: None,
+            processing: true,
+            created: false,
+        };
+        let v = serde_json::to_value(&s).unwrap();
+        assert!(v["engineVersion"].is_null());
+        assert_eq!(v["processing"], true);
+    }
+
+    #[test]
+    fn to_detail_maps_missing_optionals_to_defaults() {
+        let s = DomainStatus::builder()
+            .domain_id("000000000000/bare")
+            .domain_name("bare")
+            .arn("arn:aws:es:region:0:domain/bare")
+            .set_endpoint(None)
+            .set_engine_version(None)
+            .set_processing(None)
+            .set_created(None)
+            .build()
+            .unwrap();
+        let mapped = to_detail(&s);
+        assert_eq!(mapped.name, "bare");
+        assert!(mapped.endpoint.is_none());
+        assert!(mapped.engine_version.is_none());
+        assert!(!mapped.processing);
+        assert!(!mapped.created);
+    }
 }
