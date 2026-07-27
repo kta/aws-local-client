@@ -23,27 +23,29 @@ concurrency:
 # wall-clock; compute is free on a public repo). Each shard runs on its own
 # runner with its own emulator, so there is no cross-shard state contention, and
 # the per-spec-file coverage guard (expectCovered) stays satisfied within a
-# shard. Shard counts: linux 5, ios 4, windows 5, macos unsharded (iOS is
-# capped at 4 so 4 iOS shards + 1 e2e-macos job = 5 macOS runners, within the
-# macOS concurrency cap). If you change a shard count, update the matching `/N`
-# in that job's run step too.
+# shard. Sized to a 20-concurrent CI budget: e2e-linux 4 emulators x 2 = 8,
+# e2e-windows 5, e2e-ios 4, e2e-macos 1, plus frontend + rust (ci.yml) = 2 ->
+# 20 total, of which 5 are macOS (4 iOS + 1 macOS), within the macOS
+# concurrency cap. If you change a shard count, update the matching `/N` in
+# that job's run step too.
 
 jobs:
   # Emulator-compatibility matrix: run the full suite against all four docker
-  # emulators on Linux, split into 5 shards each (test execution — not the
-  # sub-minute cached build — is the cost). Emulator compatibility is a
-  # network-protocol concern and therefore OS-independent (see plan Global
-  # Constraints).
+  # emulators on Linux, split into 2 shards each (test execution — not the
+  # sub-minute cached build — is the cost). Held to 2 so the whole CI fits a
+  # 20-concurrent budget: 8 here + 5 windows + 4 iOS + 1 macOS + 2 (frontend,
+  # rust) = 20. Emulator compatibility is a network-protocol concern and
+  # therefore OS-independent (see plan Global Constraints).
   e2e-linux:
     runs-on: ubuntu-latest
-    # Each shard is ~10 min; cap well above that so a hung spec fails the shard
+    # Each shard is ~12 min; cap well above that so a hung spec fails the shard
     # fast instead of holding a runner for the 6h GitHub default.
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         emulator: [localstack, floci, ministack, kumo]
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v4
 
@@ -79,8 +81,8 @@ jobs:
       - name: Build debug app binary
         run: npm run e2e:build
 
-      - name: Run E2E suite (shard ${{ matrix.shard }}/5)
-        run: xvfb-run --auto-servernum npm run e2e -- --shard ${{ matrix.shard }}/5
+      - name: Run E2E suite (shard ${{ matrix.shard }}/2)
+        run: xvfb-run --auto-servernum npm run e2e -- --shard ${{ matrix.shard }}/2
         env:
           E2E_ENDPOINT: http://localhost:4566
 
