@@ -200,6 +200,15 @@ export async function navigateHash(path: string): Promise<void> {
 }
 
 /**
+ * Eventual-consistency wait budget for "seed via SDK/UI, then see it in a list"
+ * assertions. Windows CI runners — and the pip-installed ministack they drive —
+ * surface freshly-created resources markedly slower than every other platform
+ * (which comfortably meet the tight 30s), so give Windows a wider window. Keeps
+ * failure detection fast everywhere else.
+ */
+export const EVENTUAL_TIMEOUT_MS = process.platform === "win32" ? 90000 : 30000;
+
+/**
  * Re-run a navigation until a target element appears. Some emulators are
  * eventually consistent: a resource created via the SDK can take a few seconds
  * to surface in a list the app fetches once on mount, and re-setting the same
@@ -210,7 +219,7 @@ export async function navigateHash(path: string): Promise<void> {
 export async function gotoUntil(
   goto: () => Promise<void>,
   testid: string,
-  { timeout = 30000, interval = 2000 }: { timeout?: number; interval?: number } = {},
+  { timeout = EVENTUAL_TIMEOUT_MS, interval = 2000 }: { timeout?: number; interval?: number } = {},
 ): Promise<void> {
   await browser.waitUntil(
     async () => {

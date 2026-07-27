@@ -8,6 +8,7 @@ import { ListTopicsCommand, type SNSClient } from "@aws-sdk/client-sns";
 import { $, browser, expect } from "@wdio/globals";
 import {
   E2E_ENDPOINT,
+  EVENTUAL_TIMEOUT_MS,
   T,
   clickT,
   gotoCfnDashboard,
@@ -128,7 +129,7 @@ describe("cloudformation", () => {
         return Number.isFinite(n) && n >= 1;
       },
       {
-        timeout: 30000,
+        timeout: EVENTUAL_TIMEOUT_MS,
         interval: 2000,
         timeoutMsg: "dashboard stack count never reflected the seeded stack",
       },

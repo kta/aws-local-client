@@ -13,6 +13,7 @@ import {
 } from "@aws-sdk/client-ecs";
 import { $, browser, expect } from "@wdio/globals";
 import {
+  EVENTUAL_TIMEOUT_MS,
   T,
   clickT,
   gotoClusterDetail,
@@ -252,7 +253,7 @@ describe("ecs", () => {
 
       // The service row appears; then bump the desired count to a DIFFERENT
       // value via its edit modal and confirm the change actually applied.
-      await waitDisplayed(T(`ecs-service-edit-${service}`), 30000);
+      await waitDisplayed(T(`ecs-service-edit-${service}`), EVENTUAL_TIMEOUT_MS);
       await clickT(`ecs-service-edit-${service}`);
       await setValueT("ecs-service-desired", "1");
       await clickT("ecs-service-desired-save");
@@ -264,7 +265,7 @@ describe("ecs", () => {
           return out.services?.[0]?.desiredCount === 1;
         },
         {
-          timeout: 30000,
+          timeout: EVENTUAL_TIMEOUT_MS,
           interval: 1000,
           timeoutMsg: `service ${service} desiredCount was not updated to 1`,
         },
@@ -276,7 +277,7 @@ describe("ecs", () => {
       await clickT("ecs-service-delete-confirm");
       await browser.waitUntil(
         async () => !(await $(T(`ecs-service-edit-${service}`)).isExisting()),
-        { timeout: 30000, interval: 1000, timeoutMsg: `service ${service} was not removed` },
+        { timeout: EVENTUAL_TIMEOUT_MS, interval: 1000, timeoutMsg: `service ${service} was not removed` },
       );
     });
 

@@ -163,21 +163,21 @@ export const config: WebdriverIO.Config = {
   connectionRetryTimeout: 120000,
   connectionRetryCount: 3,
 
-  // Flaky-spec hardening. Windows CI runners are markedly slower and
-  // intermittently miss element-appear / re-navigation waits (e.g. R52 lambda,
-  // R71 cloudformation dashboard, R77 ecs, R98 route53) while every other
-  // platform stays green. Retry the whole failed spec file: a genuine,
-  // deterministic failure still fails every attempt, so this only absorbs
-  // timing flakes. Windows gets one extra attempt over the others; deferred so
-  // a retry restarts from a clean app state at the end of the queue.
-  specFileRetries: process.platform === "win32" ? 2 : 1,
+  // Flaky-spec hardening: retry a whole failed spec file once (deferred, from a
+  // clean app state). A genuine deterministic failure still fails the retry, so
+  // this only absorbs one-off timing flakes. The slow-Windows eventual-
+  // consistency waits are handled directly via EVENTUAL_TIMEOUT_MS in the specs.
+  specFileRetries: 1,
   specFileRetriesDeferred: true,
 
   framework: "mocha",
   reporters: ["spec"],
   mochaOpts: {
     ui: "bdd",
-    timeout: 120000,
+    // Windows CI runners are slow enough that a spec chaining several
+    // eventual-consistency waits (each widened on Windows) can exceed the
+    // default per-test budget; give Windows more headroom.
+    timeout: process.platform === "win32" ? 240000 : 120000,
   },
 
   // Ensure the logs/screenshots output directories exist once per run.
