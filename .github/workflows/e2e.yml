@@ -3,33 +3,59 @@ name: E2E
 on:
   push:
     branches: [main, develop]
+  pull_request:
   workflow_dispatch:
+
+# One E2E run per ref: a new push to the same PR cancels the previous run.
+concurrency:
+  group: e2e-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 # E2E_ENDPOINT default is http://localhost:4566 (see e2e/wdio.conf.ts).
 # Emulator lifecycle is driven by scripts/emulator.sh (P2-3 contract):
-#   scripts/emulator.sh start|stop|wait <localstack|floci|ministack|ministack-pip>
-# docker-based (port 4566): localstack, floci, ministack
+#   scripts/emulator.sh start|stop|wait <localstack|floci|ministack|kumo|ministack-pip>
+# docker-based (port 4566): localstack, floci, ministack, kumo
 # pip-based (mac/win runners, no docker): ministack-pip
+#
+# Sharding: the ~27-spec suite is split across parallel jobs with wdio's
+# `--shard i/N` (each job builds its own debug binary — cheap on Linux with a
+# warm rust-cache, and parallel builds beat a serialised build-once artifact on
+# wall-clock; compute is free on a public repo). Each shard runs on its own
+# runner with its own emulator, so there is no cross-shard state contention, and
+# the per-spec-file coverage guard (expectCovered) stays satisfied within a
+# shard. Shard counts: e2e-linux 4 emulators x 2 = 8, e2e-windows 5, e2e-ios 5,
+# e2e-macos 1 (plus frontend + rust in ci.yml). GitHub queues anything past the
+# account concurrency limits (in particular macOS is capped at ~5 concurrent, so
+# one of the 6 macOS jobs = 5 iOS + 1 macOS queues and starts as a fast one frees
+# a slot). If you change a shard count, update the matching `/N` in that job's
+# run step too.
 
 jobs:
-  # Emulator-compatibility matrix: run the full suite against all three
-  # docker emulators on Linux. Emulator compatibility is a network-protocol
-  # concern and therefore OS-independent (see plan Global Constraints).
+  # Emulator-compatibility matrix: run the full suite against all four docker
+  # emulators on Linux, split into 2 shards each (test execution — not the
+  # sub-minute cached build — is the cost). Held to 2 so the whole CI fits a
+  # 20-concurrent budget: 8 here + 5 windows + 4 iOS + 1 macOS + 2 (frontend,
+  # rust) = 20. Emulator compatibility is a network-protocol concern and
+  # therefore OS-independent (see plan Global Constraints).
   e2e-linux:
     runs-on: ubuntu-latest
+    # Each shard is ~12 min; cap well above that so a hung spec fails the shard
+    # fast instead of holding a runner for the 6h GitHub default.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        emulator: [localstack, floci, ministack]
+        emulator: [localstack, floci, ministack, kumo]
+        shard: [1, 2]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install Tauri system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libgtk-3-dev
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -44,6 +70,7 @@ jobs:
       #   localstack -> localstack/localstack:3
       #   floci      -> floci/floci:latest
       #   ministack  -> ministackorg/ministack
+      #   kumo       -> ghcr.io/sivchari/kumo:0.25.3
       - name: Start emulator (${{ matrix.emulator }})
         run: |
           chmod +x scripts/emulator.sh
@@ -55,8 +82,8 @@ jobs:
       - name: Build debug app binary
         run: npm run e2e:build
 
-      - name: Run E2E suite
-        run: xvfb-run --auto-servernum npm run e2e
+      - name: Run E2E suite (shard ${{ matrix.shard }}/2)
+        run: xvfb-run --auto-servernum npm run e2e -- --shard ${{ matrix.shard }}/2
         env:
           E2E_ENDPOINT: http://localhost:4566
 
@@ -66,22 +93,28 @@ jobs:
 
       - name: Upload wdio logs and screenshots
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
-          name: e2e-linux-${{ matrix.emulator }}-artifacts
+          name: e2e-linux-${{ matrix.emulator }}-shard${{ matrix.shard }}-artifacts
           path: |
             e2e/logs/
             e2e/screenshots/
           if-no-files-found: ignore
 
-  # OS-compatibility check on macOS with a pip-launched ministack (no docker
-  # on the macOS runner). Same suite, single emulator.
+  # OS-compatibility check on macOS with a pip-launched ministack (no docker on
+  # the macOS runner). The macOS runner is fast enough to run the whole suite in
+  # ~5 min, so it stays unsharded (sharding would only add fixed per-job
+  # overhead without shortening the E2E critical path, which is iOS).
   e2e-macos:
-    runs-on: macos-latest
+    # macos-26 (a numbered label) is an Apple Silicon (arm64) runner — the plain
+    # numbered images are ARM; only the `-large` variants are Intel. Pinned to
+    # the newest image rather than the conservative `macos-latest` alias.
+    runs-on: macos-26
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -114,7 +147,7 @@ jobs:
 
       - name: Upload wdio logs and screenshots
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: e2e-macos-artifacts
           path: |
@@ -122,15 +155,94 @@ jobs:
             e2e/screenshots/
           if-no-files-found: ignore
 
-  # OS-compatibility check on Windows with a pip-launched ministack.
-  # Git Bash is available on windows runners, so use `shell: bash` for the
-  # emulator.sh invocations.
+  # iOS: the same spec suite driven through Appium/XCUITest against the Tauri
+  # app's WKWebView in the iOS simulator (see e2e/wdio.ios.conf.ts). This is the
+  # slowest path (Appium per-spec latency dominates), so it is split into 5
+  # shards — each on its own macOS runner + simulator. 5 iOS shards + the single
+  # e2e-macos job = 6 macOS jobs, one above the ~5 macOS-runner concurrency cap;
+  # the one that queues starts as a fast job (e2e-macos or a shorter shard) frees
+  # a slot. Uses the pip ministack like the other non-Linux jobs (no docker on
+  # macOS runners).
+  e2e-ios:
+    # Apple Silicon (arm64) runner — the numbered macOS images are ARM (only the
+    # `-large` variants are Intel), which natively matches the arm64
+    # aarch64-apple-ios-sim build/simulator. Newest image, not the macos-latest
+    # alias.
+    runs-on: macos-26
+    # iOS shard ≈ build 10m + WDA 1m + tests ~7m; cap generously so a stuck
+    # simulator session fails the shard fast.
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Start ministack (pip)
+        shell: bash
+        run: |
+          chmod +x scripts/emulator.sh
+          scripts/emulator.sh start ministack-pip
+          scripts/emulator.sh wait ministack-pip
+
+      - name: Build iOS E2E app (simulator, debug)
+        run: npm run e2e:ios:build
+
+      # Pre-build WebDriverAgent so session creation does not pay the xcodebuild
+      # cost inside the WebDriver request timeout.
+      - name: Pre-build WebDriverAgent
+        run: npx appium driver run xcuitest build-wda
+
+      - name: Run iOS E2E suite (shard ${{ matrix.shard }}/5)
+        run: npm run e2e:ios -- --shard ${{ matrix.shard }}/5
+        env:
+          E2E_ENDPOINT: http://localhost:4566
+
+      - name: Stop ministack (pip)
+        if: always()
+        shell: bash
+        run: scripts/emulator.sh stop ministack-pip
+
+      - name: Upload wdio logs and screenshots
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: e2e-ios-shard${{ matrix.shard }}-artifacts
+          path: |
+            e2e/logs-ios/
+            e2e/screenshots/
+          if-no-files-found: ignore
+
+  # OS-compatibility check on Windows with a pip-launched ministack, split into
+  # 5 shards. Git Bash is available on windows runners, so use `shell: bash` for
+  # the emulator.sh invocations.
   e2e-windows:
     runs-on: windows-latest
+    # Windows runners are the slowest; a shard is ~8-12 min. Cap so a failing
+    # spec's widened waits + retry can't stretch a shard toward the 6h default.
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -151,8 +263,8 @@ jobs:
       - name: Build debug app binary
         run: npm run e2e:build
 
-      - name: Run E2E suite
-        run: npm run e2e
+      - name: Run E2E suite (shard ${{ matrix.shard }}/5)
+        run: npm run e2e -- --shard ${{ matrix.shard }}/5
         env:
           E2E_ENDPOINT: http://localhost:4566
 
@@ -172,9 +284,9 @@ jobs:
 
       - name: Upload wdio logs and screenshots
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
-          name: e2e-windows-artifacts
+          name: e2e-windows-shard${{ matrix.shard }}-artifacts
           path: |
             e2e/logs/
             e2e/screenshots/

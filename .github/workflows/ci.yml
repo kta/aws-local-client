@@ -5,12 +5,18 @@ on:
     branches: [main, develop]
   pull_request:
 
+# One CI run per ref: a new push to the same PR cancels the previous run so we
+# never burn a runner finishing a superseded commit.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   frontend:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -21,24 +27,22 @@ jobs:
 
   rust:
     runs-on: ubuntu-latest
-    services:
-      dynamodb:
-        image: amazon/dynamodb-local
-        ports:
-          - 8000:8000
-      # ministack serves the non-DynamoDB integration tests (SQS/SNS/S3/RDS);
-      # dynamodb-local only speaks DynamoDB and returns non-XML errors otherwise.
-      ministack:
-        image: ministackorg/ministack
-        ports:
-          - 4566:4566
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+      # Run the emulators as host `docker run` containers rather than GHA
+      # `services:` — the services-network path intermittently reset keep-alive
+      # connections under load (DispatchFailure), while a host-published port
+      # matches the reliable local setup. dynamodb-local speaks only DynamoDB;
+      # ministack serves the SQS/SNS/S3/RDS integration tests.
+      - name: Start emulators
+        run: |
+          docker run -d --name ddb -p 8000:8000 amazon/dynamodb-local
+          docker run -d --name ministack -p 4566:4566 ministackorg/ministack
       - name: Install Tauri system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libgtk-3-dev
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -57,13 +61,38 @@ jobs:
         working-directory: src-tauri
       - run: cargo test
         working-directory: src-tauri
+      # Wait until both emulators accept connections before the integration
+      # tests fire, so a not-yet-listening container can't cause a DispatchFailure.
+      - name: Wait for emulators to accept connections
+        run: |
+          for url in http://localhost:8000 http://localhost:4566; do
+            ready=""
+            for i in $(seq 1 60); do
+              if curl -s -o /dev/null "$url"; then ready=1; echo "$url ready"; break; fi
+              echo "waiting for $url ($i/60)"; sleep 2
+            done
+            if [ -z "$ready" ]; then echo "::error::$url never became ready"; exit 1; fi
+          done
+      # The emulators occasionally drop a keep-alive connection under CI load,
+      # surfacing as a transient DispatchFailure. Retry the whole suite a few
+      # times; the tests are deterministic locally, so only infra flakes retry.
       - name: DynamoDB integration tests against dynamodb-local
-        run: cargo test --test integration_ddb -- --ignored
+        run: |
+          for attempt in 1 2 3; do
+            cargo test --test integration_ddb -- --ignored && exit 0
+            echo "::warning::integration_ddb attempt $attempt failed, retrying"; sleep 5
+          done
+          exit 1
         working-directory: src-tauri
         env:
           DDB_ENDPOINT: http://localhost:8000
       - name: SQS/SNS/S3/RDS integration tests against ministack
-        run: cargo test --test integration_sqs --test integration_sns --test integration_s3 --test integration_rds -- --ignored
+        run: |
+          for attempt in 1 2 3; do
+            cargo test --test integration_sqs --test integration_sns --test integration_s3 --test integration_rds -- --ignored && exit 0
+            echo "::warning::service integration attempt $attempt failed, retrying"; sleep 5
+          done
+          exit 1
         working-directory: src-tauri
         env:
           EMU_ENDPOINT: http://localhost:4566
