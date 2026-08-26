@@ -8,12 +8,18 @@ on:
       - "wrangler.jsonc"
       - "package.json"
       - "package-lock.json"
+      - ".github/workflows/**"
+      - "docs/deployment.md"
+      - "scripts/workflow-contract.node.mjs"
   pull_request:
     paths:
       - "site/**"
       - "wrangler.jsonc"
       - "package.json"
       - "package-lock.json"
+      - ".github/workflows/**"
+      - "docs/deployment.md"
+      - "scripts/workflow-contract.node.mjs"
   workflow_dispatch:
 
 permissions:

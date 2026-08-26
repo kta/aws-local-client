@@ -21,6 +21,17 @@ function jobBlock(workflow, jobName) {
   return nextJob === -1 ? remainder : remainder.slice(0, nextJob);
 }
 
+function eventBlock(workflow, eventName) {
+  const marker = `\n  ${eventName}:\n`;
+  const start = workflow.indexOf(marker);
+  assert.notEqual(start, -1, `missing on.${eventName}`);
+
+  const bodyStart = start + marker.length;
+  const remainder = workflow.slice(bodyStart);
+  const nextEvent = remainder.search(/\n  (?:push|pull_request|workflow_dispatch):\n/);
+  return nextEvent === -1 ? remainder : remainder.slice(0, nextEvent);
+}
+
 const releaseWorkflow = read(".github/workflows/release-tag.yml");
 const siteWorkflow = read(".github/workflows/site.yml");
 const deploymentDocs = read("docs/deployment.md");
@@ -78,8 +89,17 @@ test("Cloudflare deployment gate, secrets, and docs stay aligned", () => {
   assert.match(siteWorkflow, /apiToken: \$\{\{ secrets\.CLOUDFLARE_API_TOKEN \}\}/);
   assert.match(siteWorkflow, /accountId: \$\{\{ secrets\.CLOUDFLARE_ACCOUNT_ID \}\}/);
 
+  const secretNames = [
+    ...siteWorkflow.matchAll(/secrets\.([A-Za-z_][A-Za-z0-9_]*)/g),
+  ].map((match) => match[1]);
+  assert.deepEqual(
+    [...new Set(secretNames)].sort(),
+    ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN"],
+  );
+
   assert.match(deploymentDocs, /CLOUDFLARE_API_TOKEN/);
   assert.match(deploymentDocs, /CLOUDFLARE_ACCOUNT_ID/);
+  assert.match(deploymentDocs, /workflow-contract\.node\.mjs/);
   assert.match(deploymentDocs, /PR:.*Cloudflareへは接続しない/);
   assert.match(deploymentDocs, /developへのpush: Cloudflareへはデプロイしない/);
   assert.match(deploymentDocs, /prepare.*contents: write/s);
@@ -89,4 +109,23 @@ test("Cloudflare deployment gate, secrets, and docs stay aligned", () => {
     deploymentDocs,
     /既存タグ.*タグ側.*package\.json.*tauri\.conf\.json.*Cargo\.toml/s,
   );
+});
+
+test("site checks run when workflow contract inputs change", () => {
+  const coveredPaths = [
+    ".github/workflows/**",
+    "docs/deployment.md",
+    "scripts/workflow-contract.node.mjs",
+  ];
+
+  for (const eventName of ["push", "pull_request"]) {
+    const event = eventBlock(siteWorkflow, eventName);
+    for (const path of coveredPaths) {
+      assert.equal(
+        event.includes(`- "${path}"`),
+        true,
+        `${eventName} path filter must include ${path}`,
+      );
+    }
+  }
 });

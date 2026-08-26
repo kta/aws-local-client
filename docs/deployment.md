@@ -39,7 +39,7 @@ npx wrangler deploy
 
 ## GitHub Actionsの動き
 
-- PR: site:checkとビルド成果物の契約テストだけを実行する。Cloudflareへは接続しない。
+- PR: site:check、ビルド成果物の契約テスト、`scripts/workflow-contract.node.mjs`を実行する。Cloudflareへは接続しない。
 - mainへのサイト変更のpush: checkが成功した後に、site/distを neo-localstack-desktop-site へデプロイする。
 - 手動実行: GitHub ActionsのPublic site workflowをmain refで実行する。別branchから手動実行してもdeploy jobは動かない。
 - developへのpush: Cloudflareへはデプロイしない。
