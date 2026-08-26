@@ -1,55 +1,251 @@
 name: Release Tag
 
-# package.json の "version" を正とし、main に反映されたら
-# 対応する v{version} タグが無い場合のみ作成する。
-# バージョンを上げない限り新しいタグは打たれない(重複防止)。
-# 運用ポリシー: メジャーバージョンは 0 に固定し、1.0.0 への到達は意図的な
-# 判断が必要なため自動タグ付けの対象外とする(下記 "Enforce major version < 1" で弾く)。
 on:
   push:
     branches: [main]
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build, without the v prefix"
+        required: true
+        type: string
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  tag:
+  prepare:
+    name: Prepare release
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.prepare.outputs.version }}
+      tag: ${{ steps.prepare.outputs.tag }}
+      should_build: ${{ steps.prepare.outputs.should_build }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
-      - name: Read version from package.json
-        id: version
-        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
-
-      - name: Enforce major version < 1
+      - name: Resolve version and tag
+        id: prepare
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          major="${VERSION%%.*}"
-          if [ "$major" -ge 1 ]; then
-            echo "::error::package.json version '${VERSION}' has major version >= 1. This project intentionally stays on 0.x; bump minor/patch instead, or tag manually if 1.0.0 is truly intended."
+          set -euo pipefail
+
+          if [ "$EVENT_NAME" = "push" ] && [[ "$REF_NAME" == v* ]]; then
+            version="$(printf '%s' "$REF_NAME" | sed 's/^v//')"
+            tag="$REF_NAME"
+            should_build=true
+            create_tag=false
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            version="$INPUT_VERSION"
+            tag="v$version"
+            should_build=true
+            create_tag=false
+            if ! git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null 2>&1; then
+              create_tag=true
+            fi
+          else
+            version="$(node -p "require('./package.json').version")"
+            tag="v$version"
+            if git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null 2>&1; then
+              should_build=false
+              create_tag=false
+            else
+              should_build=true
+              create_tag=true
+            fi
+          fi
+
+          if [[ ! "$version" =~ ^0\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Version '$version' must be a 0.x.y semantic version."
             exit 1
           fi
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
 
-      - name: Check if tag already exists
-        id: check
-        run: |
-          if git ls-remote --tags origin "refs/tags/v${{ steps.version.outputs.version }}" | grep -q .; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
+          expected="$(node -p "require('./package.json').version")"
+          if [ "$version" != "$expected" ]; then
+            echo "::error::Release version '$version' does not match package.json '$expected'."
+            exit 1
           fi
 
-      - name: Create and push tag
-        if: steps.check.outputs.exists == 'false'
-        run: |
-          git tag "v${{ steps.version.outputs.version }}"
-          git push origin "v${{ steps.version.outputs.version }}"
+          npm run release:check
 
-      - name: Create GitHub Release
-        if: steps.check.outputs.exists == 'false'
+          if [ "$create_tag" = "true" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag "$tag"
+            git push origin "$tag"
+          fi
+
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "should_build=$should_build" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.os }}
+    if: ${{ needs.prepare.outputs.should_build == 'true' }}
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            os: macos
+            tauri_args: --target universal-apple-darwin
+          - runner: windows-latest
+            os: windows
+            tauri_args: ""
+          - runner: ubuntu-24.04
+            os: linux
+            tauri_args: ""
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: v${{ needs.prepare.outputs.version }}
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Add macOS universal targets
+        if: matrix.os == 'macos'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Install Linux Tauri dependencies
+        if: matrix.os == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libgtk-3-dev
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Build unsigned Tauri bundle
+        run: npm run tauri -- build ${{ matrix.tauri_args }}
+
+      - name: Normalize release assets
+        shell: bash
+        env:
+          RELEASE_OS: ${{ matrix.os }}
+        run: |
+          set -euo pipefail
+          output="release-assets"
+          rm -rf "$output"
+          mkdir -p "$output"
+
+          pick_file() {
+            directory="$1"
+            pattern="$2"
+            candidate="$(find "$directory" -maxdepth 1 -type f -name "$pattern" -print | sort | sed -n '1p')"
+            if [ -z "$candidate" ]; then
+              echo "::error::No $pattern bundle found under $directory."
+              exit 1
+            fi
+            printf '%s' "$candidate"
+          }
+
+          copy_bundle() {
+            source="$1"
+            destination="$2"
+            cp "$source" "$destination"
+            test -s "$destination"
+          }
+
+          if [ "$RELEASE_OS" = "macos" ]; then
+            root="src-tauri/target/universal-apple-darwin/release/bundle"
+            copy_bundle "$(pick_file "$root/dmg" "*.dmg")" "$output/neo-localstack-desktop-macos-universal.dmg"
+          elif [ "$RELEASE_OS" = "windows" ]; then
+            root="src-tauri/target/release/bundle"
+            copy_bundle "$(pick_file "$root/msi" "*.msi")" "$output/neo-localstack-desktop-windows-x64.msi"
+            copy_bundle "$(pick_file "$root/nsis" "*.exe")" "$output/neo-localstack-desktop-windows-x64.exe"
+          else
+            root="src-tauri/target/release/bundle"
+            copy_bundle "$(pick_file "$root/appimage" "*.AppImage")" "$output/neo-localstack-desktop-linux-x64.AppImage"
+            copy_bundle "$(pick_file "$root/deb" "*.deb")" "$output/neo-localstack-desktop-linux-x64.deb"
+          fi
+
+          if [ "$RELEASE_OS" = "macos" ]; then
+            (cd "$output" && shasum -a 256 -- *.dmg > SHA256SUMS.txt)
+          else
+            (cd "$output" && sha256sum -- *.* > SHA256SUMS.txt)
+          fi
+          test -s "$output/SHA256SUMS.txt"
+
+      - name: Upload normalized release assets
+        uses: actions/upload-artifact@v5
+        with:
+          name: release-${{ matrix.os }}
+          path: release-assets/
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    if: ${{ needs.prepare.outputs.should_build == 'true' }}
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: release-macos
+          path: release-input/macos
+      - uses: actions/download-artifact@v5
+        with:
+          name: release-windows
+          path: release-input/windows
+      - uses: actions/download-artifact@v5
+        with:
+          name: release-linux
+          path: release-input/linux
+
+      - name: Assemble and verify release
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf release-assets
+          mkdir -p release-assets
+
+          for platform in macos windows linux; do
+            find "release-input/$platform" -maxdepth 1 -type f ! -name "SHA256SUMS.txt" -exec cp {} release-assets/ \;
+          done
+          cat release-input/macos/SHA256SUMS.txt release-input/windows/SHA256SUMS.txt release-input/linux/SHA256SUMS.txt > release-assets/SHA256SUMS.txt
+
+          for file in \
+            neo-localstack-desktop-macos-universal.dmg \
+            neo-localstack-desktop-windows-x64.msi \
+            neo-localstack-desktop-windows-x64.exe \
+            neo-localstack-desktop-linux-x64.AppImage \
+            neo-localstack-desktop-linux-x64.deb \
+            SHA256SUMS.txt; do
+            if [ ! -s "release-assets/$file" ]; then
+              echo "::error::Missing release asset $file."
+              exit 1
+            fi
+          done
+
+          (cd release-assets && sha256sum -c SHA256SUMS.txt)
+
+      - name: Create release and upload assets
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.version.outputs.version }}
+          tag_name: ${{ needs.prepare.outputs.tag }}
           generate_release_notes: true
+          body: |
+            Unsigned desktop bundles for local AWS-compatible development.
+
+            Review the source and SHA256SUMS.txt before installing. Code signing and macOS notarization are not configured for this initial release.
+          files: release-assets/*
+          fail_on_unmatched_files: true

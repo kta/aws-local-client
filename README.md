@@ -24,6 +24,25 @@ API 対応差は操作単位の capability ゲートで吸収し、未対応時�
 - アイテムの作成・編集・削除(通常 JSON ⇔ DynamoDB JSON 切替エディタ)
 - テーブルの作成(PK/SK/GSI)・削除
 
+## 公開サイト・配布
+
+公開サイトのソースは site/ にあり、Cloudflare Workers Static Assetsへデプロイできます。
+配布物の正本はGitHub Releasesです。
+これはブラウザ版コンソールではなく、デスクトップアプリの紹介・配布サイトです。
+初回公開バンドルは未署名のため、OSの警告が表示される場合があります。checksumとソースを
+確認してからインストールしてください。
+
+固定ダウンロード名は次のとおりです。
+
+- neo-localstack-desktop-macos-universal.dmg
+- neo-localstack-desktop-windows-x64.msi / .exe
+- neo-localstack-desktop-linux-x64.AppImage / .deb
+- SHA256SUMS.txt
+
+Cloudflare Secrets、サイトのローカル検証、Releaseの再ビルドは
+docs/deployment.md を参照してください。
+本プロジェクトはAWSまたは各エミュレータ提供者の公式製品ではありません。
+
 ## 画面構成
 
 - **接続管理**(`/connections`、初期画面): 接続プロファイルの一覧・追加・編集・削除。

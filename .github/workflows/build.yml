@@ -74,3 +74,22 @@ jobs:
           name: web-dist
           path: dist/
           if-no-files-found: error
+
+  # Public marketing site build; separate from the mocked Tauri web job above.
+  public-site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run site:check
+      - run: node --test site/build-contract.test.mjs
+      - name: Upload public site dist
+        uses: actions/upload-artifact@v5
+        with:
+          name: public-site-dist
+          path: site/dist/
+          if-no-files-found: error
