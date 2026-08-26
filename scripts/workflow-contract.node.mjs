@@ -102,6 +102,8 @@ test("Cloudflare deployment gate, secrets, and docs stay aligned", () => {
   assert.match(deploymentDocs, /workflow-contract\.node\.mjs/);
   assert.match(deploymentDocs, /PR:.*Cloudflareへは接続しない/);
   assert.match(deploymentDocs, /developへのpush: Cloudflareへはデプロイしない/);
+  assert.match(deploymentDocs, /pull_request.*workflow.*docs.*script.*契約テスト/s);
+  assert.match(deploymentDocs, /push.*site.*docs.*workflow.*デプロイしない/s);
   assert.match(deploymentDocs, /prepare.*contents: write/s);
   assert.match(deploymentDocs, /build.*contents: read/s);
   assert.match(deploymentDocs, /publish.*contents: write/s);
@@ -112,20 +114,36 @@ test("Cloudflare deployment gate, secrets, and docs stay aligned", () => {
 });
 
 test("site checks run when workflow contract inputs change", () => {
-  const coveredPaths = [
+  const contractPaths = [
     ".github/workflows/**",
     "docs/deployment.md",
     "scripts/workflow-contract.node.mjs",
   ];
+  const sitePaths = [
+    "site/**",
+    "wrangler.jsonc",
+    "package.json",
+    "package-lock.json",
+  ];
 
-  for (const eventName of ["push", "pull_request"]) {
-    const event = eventBlock(siteWorkflow, eventName);
-    for (const path of coveredPaths) {
-      assert.equal(
-        event.includes(`- "${path}"`),
-        true,
-        `${eventName} path filter must include ${path}`,
-      );
-    }
+  const push = eventBlock(siteWorkflow, "push");
+  for (const path of sitePaths) {
+    assert.equal(push.includes(`- "${path}"`), true, `push path filter must include ${path}`);
+  }
+  for (const path of contractPaths) {
+    assert.equal(
+      push.includes(`- "${path}"`),
+      false,
+      `push path filter must not deploy for ${path} alone`,
+    );
+  }
+
+  const pullRequest = eventBlock(siteWorkflow, "pull_request");
+  for (const path of [...sitePaths, ...contractPaths]) {
+    assert.equal(
+      pullRequest.includes(`- "${path}"`),
+      true,
+      `pull_request path filter must include ${path}`,
+    );
   }
 });

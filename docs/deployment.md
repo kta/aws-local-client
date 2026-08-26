@@ -44,6 +44,8 @@ npx wrangler deploy
 - 手動実行: GitHub ActionsのPublic site workflowをmain refで実行する。別branchから手動実行してもdeploy jobは動かない。
 - developへのpush: Cloudflareへはデプロイしない。
 
+path filterは、`pull_request`ではサイト関連pathに加えて`.github/workflows/**`、`docs/deployment.md`、`scripts/workflow-contract.node.mjs`を対象にするため、workflow・docs・scriptの変更でも契約テストが走る。`push`では`site/**`、`wrangler.jsonc`、`package.json`、`package-lock.json`だけを対象にするため、docs、workflow、scriptだけの変更ではsite workflowを起動せず、Cloudflareへデプロイしない。
+
 Public site workflowのdeploy jobは、`github.ref == refs/heads/main` かつ pull requestではない場合だけ動く。したがってPRではcheckだけが動き、developへのpushではこのworkflowのdeploy jobは動かず、Cloudflareへデプロイしない。認証情報は `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` の2つをSecretsから渡す。
 
 Release Tag workflowの既定権限は `contents: read` とし、jobごとに次の権限へ限定する。
