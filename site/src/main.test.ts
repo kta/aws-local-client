@@ -73,4 +73,62 @@ describe("public site markup", () => {
       expect(githubLink.getAttribute("rel")).toBe("noreferrer");
     }
   });
+
+  it("renders all five public routes in both supported languages", () => {
+    const routeCopy = [
+      ["home", "Local AWS, clearly.", "ローカルAWSを、もっと見やすく。"],
+      ["download", "A clean install for every local stack.", "ローカルスタックに合わせた、シンプルなインストール。"],
+      ["docs", "A small guide for a local-first console.", "ローカルファーストなコンソールの使い方。"],
+      ["support", "Bring a reproducible local case.", "再現できるローカルの事例を共有してください。"],
+      ["privacy", "No account. No tracking layer.", "アカウントなし。追跡レイヤーなし。"],
+    ] as const;
+
+    for (const [route, englishMarker, japaneseMarker] of routeCopy) {
+      expect(renderMarkup("en", route, "unknown")).toContain(englishMarker);
+      expect(renderMarkup("ja", route, "unknown")).toContain(japaneseMarker);
+    }
+  });
+
+  it("keeps fixed GitHub Release assets, checksum, and unsigned warning", () => {
+    const template = document.createElement("template");
+    template.innerHTML = renderMarkup("en", "download", "unknown");
+    const links = [...template.content.querySelectorAll<HTMLAnchorElement>("a")];
+    const hrefs = links.map((link) => link.getAttribute("href"));
+    const releaseBase = "https://github.com/kta/aws-local-client/releases/latest/download/";
+    const installers = [
+      "neo-localstack-desktop-macos-universal.dmg",
+      "neo-localstack-desktop-windows-x64.msi",
+      "neo-localstack-desktop-windows-x64.exe",
+      "neo-localstack-desktop-linux-x64.AppImage",
+      "neo-localstack-desktop-linux-x64.deb",
+    ];
+
+    for (const installer of installers) {
+      expect(hrefs).toContain(releaseBase + installer);
+    }
+    expect(hrefs).toContain(releaseBase + "SHA256SUMS.txt");
+    expect(hrefs).toContain("https://github.com/kta/aws-local-client/releases/latest");
+    expect(template.content.textContent).toContain("Initial bundles are unsigned");
+    expect(template.content.textContent).toContain("security warning");
+  });
+
+  it("keeps legal and product disclosures in both supported languages", () => {
+    const englishPrivacy = renderMarkup("en", "privacy", "unknown");
+    for (const statement of [
+      "not affiliated with AWS",
+      "does not collect personal information",
+      "no account system",
+      "billing",
+      "analytics SDK",
+    ]) {
+      expect(englishPrivacy).toContain(statement);
+    }
+    expect(renderMarkup("en", "docs", "unknown")).toContain("a browser console is not part of this release");
+
+    const japanesePrivacy = renderMarkup("ja", "privacy", "unknown");
+    for (const statement of ["AWSまたは各エミュレータ提供者と提携・承認された製品ではありません", "個人情報を収集しません", "アカウント、課金", "分析SDKはありません"]) {
+      expect(japanesePrivacy).toContain(statement);
+    }
+    expect(renderMarkup("ja", "docs", "unknown")).toContain("ブラウザ版コンソールは今回のリリース対象ではありません");
+  });
 });
