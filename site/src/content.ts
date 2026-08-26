@@ -33,6 +33,7 @@ export type SiteCopy = {
     support: string;
     github: string;
     language: string;
+    primary: string;
     menu: string;
     close: string;
   };
@@ -49,6 +50,7 @@ export type SiteCopy = {
     previewConnected: string;
     previewTable: string;
     previewRows: string;
+    previewSearchLabel: string;
     previewServices: string;
     supportedEyebrow: string;
     supportedTitle: string;
@@ -134,6 +136,7 @@ const EN: SiteCopy = {
     support: "Support",
     github: "GitHub",
     language: "日本語",
+    primary: "Primary navigation",
     menu: "Open menu",
     close: "Close menu",
   },
@@ -151,6 +154,7 @@ const EN: SiteCopy = {
     previewConnected: "Connected",
     previewTable: "DynamoDB tables",
     previewRows: "3 resources",
+    previewSearchLabel: "Search tables",
     previewServices: "Services",
     supportedEyebrow: "WORKS WITH YOUR EMULATOR",
     supportedTitle: "One console for the local stack you already run.",
@@ -339,6 +343,7 @@ const JA: SiteCopy = {
     support: "サポート",
     github: "GitHub",
     language: "English",
+    primary: "メインナビゲーション",
     menu: "メニューを開く",
     close: "メニューを閉じる",
   },
@@ -356,6 +361,7 @@ const JA: SiteCopy = {
     previewConnected: "接続中",
     previewTable: "DynamoDBテーブル",
     previewRows: "3リソース",
+    previewSearchLabel: "テーブルを検索",
     previewServices: "サービス",
     supportedEyebrow: "使い慣れたエミュレータに接続",
     supportedTitle: "いま動かしているローカルスタックを、ひとつの画面に。",

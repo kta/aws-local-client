@@ -42,4 +42,22 @@ describe("site browser behavior", () => {
     expect(window.location.pathname).toBe("/docs");
     expect(document.querySelector("#site-root")?.textContent).toContain("What you need");
   });
+
+  it("announces mobile menu state changes to assistive technology", () => {
+    startSite();
+
+    const toggle = document.querySelector<HTMLButtonElement>("[data-menu-toggle]");
+    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle?.querySelector(".sr-only")?.textContent).toBe("Open menu");
+
+    toggle?.click();
+
+    expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+    expect(toggle?.querySelector(".sr-only")?.textContent).toBe("Close menu");
+
+    toggle?.click();
+
+    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle?.querySelector(".sr-only")?.textContent).toBe("Open menu");
+  });
 });

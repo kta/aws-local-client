@@ -184,10 +184,10 @@ describe("public site markup", () => {
 - Modify: docs/superpowers/plans/2026-08-26-public-site-release-cloudflare.md to mark executed steps.
 - Modify the spec only if implementation reveals a documented mismatch.
 
-- [ ] Step 1: Run npm run site:check, node --test site/build-contract.test.mjs, node --test scripts/check-version.test.mjs, npx tsc --noEmit, npx vitest run, npm run e2e:typecheck, and the existing Rust fmt/clippy/test block. All must exit 0.
-- [ ] Step 2: Build and inspect site/dist. Verify the five paths, fixed GitHub URLs, absence of source/secrets, responsive CSS, and SPA fallback configuration. Do not claim ignored Rust integration coverage unless Docker tests ran.
-- [ ] Step 3: Run git diff --check, git status --short, git diff --stat, inspect workflows, compare every spec section, and leave e2e/SPEC-COVERAGE.md unchanged because app behavior is unchanged.
-- [ ] Step 4: Commit with feat: add public site and release distribution (US-PUBLIC-001).
+- [x] Step 1: Run npm run site:check, node --test site/build-contract.test.mjs, node --test scripts/check-version.test.mjs, npx tsc --noEmit, npx vitest run, npm run e2e:typecheck, and the existing Rust fmt/clippy/test block. All must exit 0.
+- [x] Step 2: Build and inspect site/dist. Verify the five paths, fixed GitHub URLs, absence of source/secrets, responsive CSS, and SPA fallback configuration. Do not claim ignored Rust integration coverage unless Docker tests ran.
+- [x] Step 3: Run git diff --check, git status --short, git diff --stat, inspect workflows, compare every spec section, and leave e2e/SPEC-COVERAGE.md unchanged because app behavior is unchanged.
+- [x] Step 4: Commit with feat: add public site and release distribution (US-PUBLIC-001).
 - [ ] Step 5: Re-run the full pre-push checks, then push feat/public-site-release to origin.
 - [ ] Step 6: Create the PR with gh pr create, including US-PUBLIC-001, summary, asset matrix, Cloudflare setup, test evidence, and the note that production deploy remains gated. Do not run wrangler deploy.
 - [ ] Step 7: Report PR URL and post-merge setup, then request one-time confirmation immediately before the first Cloudflare production deployment after the two GitHub Secrets exist.

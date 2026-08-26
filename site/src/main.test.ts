@@ -33,4 +33,10 @@ describe("public site markup", () => {
     expect(html).toContain("does not collect personal information");
     expect(html).toContain("not affiliated with AWS");
   });
+
+  it("localizes non-visible control labels with the page language", () => {
+    const html = renderMarkup("ja", "home", "unknown");
+    expect(html).toContain('aria-label="メインナビゲーション"');
+    expect(html).toContain('aria-label="テーブルを検索"');
+  });
 });

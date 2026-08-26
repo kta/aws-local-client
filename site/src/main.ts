@@ -61,7 +61,7 @@ function renderHeader(copy: SiteCopy, current: SiteRoute): string {
     '<span class="sr-only">' + copy.nav.menu + "</span>",
     '<span class="menu-toggle__bars" aria-hidden="true"><i></i><i></i></span>',
     "</button>",
-    '<nav class="site-nav" id="site-navigation" data-mobile-nav aria-label="Primary">',
+    '<nav class="site-nav" id="site-navigation" data-mobile-nav aria-label="' + copy.nav.primary + '">',
     '<div class="site-nav__links">',
     routeLink(current, "home", copy.nav.features),
     routeLink(current, "download", copy.nav.download),
@@ -99,7 +99,7 @@ function renderProductPreview(copy: SiteCopy): string {
     "</aside>",
     '<div class="product-main">',
     '<div class="product-main__crumb">DynamoDB <span>/</span> Tables</div>',
-    '<div class="product-main__heading"><div><h3>' + copy.home.previewTable + '</h3><p>' + copy.home.previewRows + '</p></div><button type="button" aria-label="Search tables">' + icon("search") + "</button></div>",
+    '<div class="product-main__heading"><div><h3>' + copy.home.previewTable + '</h3><p>' + copy.home.previewRows + '</p></div><button type="button" aria-label="' + copy.home.previewSearchLabel + '">' + icon("search") + "</button></div>",
     '<div class="product-table">',
     '<div class="product-table__head"><span>Name</span><span>Key schema</span><span>Items</span></div>',
     tableRows.map((name, index) => '<div class="product-table__row"><span><i class="table-dot"></i>' + name + '</span><span class="mono">' + (index === 1 ? "pk · sk" : "pk") + '</span><span class="mono">' + (index === 0 ? "128" : index === 1 ? "42" : "16") + "</span></div>").join(""),
@@ -294,6 +294,8 @@ export function startSite(): void {
       const navigation = root.querySelector<HTMLElement>("[data-mobile-nav]");
       const open = navigation?.classList.toggle("is-open") ?? false;
       menuTarget.setAttribute("aria-expanded", String(open));
+      const menuLabel = menuTarget.querySelector<HTMLElement>(".sr-only");
+      if (menuLabel) menuLabel.textContent = open ? getCopy(language).nav.close : getCopy(language).nav.menu;
     }
   });
 
