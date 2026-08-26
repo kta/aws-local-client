@@ -33,6 +33,8 @@ export type SiteCopy = {
     support: string;
     github: string;
     language: string;
+    languageCurrent: string;
+    languageAriaLabel: string;
     primary: string;
     menu: string;
     close: string;
@@ -136,6 +138,8 @@ const EN: SiteCopy = {
     support: "Support",
     github: "GitHub",
     language: "日本語",
+    languageCurrent: "English",
+    languageAriaLabel: "Current language: English. Switch to Japanese.",
     primary: "Primary navigation",
     menu: "Open menu",
     close: "Close menu",
@@ -343,6 +347,8 @@ const JA: SiteCopy = {
     support: "サポート",
     github: "GitHub",
     language: "English",
+    languageCurrent: "日本語",
+    languageAriaLabel: "現在の言語: 日本語。英語に切り替えます。",
     primary: "メインナビゲーション",
     menu: "メニューを開く",
     close: "メニューを閉じる",

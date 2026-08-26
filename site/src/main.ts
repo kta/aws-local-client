@@ -57,7 +57,7 @@ function renderHeader(copy: SiteCopy, current: SiteRoute): string {
     '<span class="brand__wordmark">neo-localstack<small>desktop</small></span>',
     '<span class="brand__tagline">' + copy.tagline + "</span>",
     "</a>",
-    '<button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="site-navigation">',
+    '<button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="site-navigation" aria-label="' + copy.nav.menu + '">',
     '<span class="sr-only">' + copy.nav.menu + "</span>",
     '<span class="menu-toggle__bars" aria-hidden="true"><i></i><i></i></span>',
     "</button>",
@@ -69,8 +69,10 @@ function renderHeader(copy: SiteCopy, current: SiteRoute): string {
     routeLink(current, "support", copy.nav.support),
     "</div>",
     link(GITHUB_URL, copy.nav.github + " " + icon("external"), "site-nav__github", true),
-    '<button class="language-toggle" type="button" data-language aria-label="' + copy.nav.language + '">',
-    '<span class="language-toggle__dot"></span>' + copy.nav.language,
+    '<button class="language-toggle" type="button" data-language aria-label="' + copy.nav.languageAriaLabel + '">',
+    '<span class="language-toggle__dot" aria-hidden="true"></span>',
+    '<span class="language-toggle__current">' + copy.nav.languageCurrent + "</span>",
+    '<span aria-hidden="true">→</span><span>' + copy.nav.language + "</span>",
     "</button>",
     "</nav>",
     "</div>",
@@ -258,19 +260,27 @@ export function startSite(): void {
   let route = routeFromPath(window.location.pathname);
   const detected = detectPlatform(navigator.userAgent);
 
+  const updateMenu = (open: boolean): void => {
+    const navigation = root.querySelector<HTMLElement>("[data-mobile-nav]");
+    const menuToggle = root.querySelector<HTMLButtonElement>("[data-menu-toggle]");
+    const label = open ? getCopy(language).nav.close : getCopy(language).nav.menu;
+    navigation?.classList.toggle("is-open", open);
+    menuToggle?.setAttribute("aria-expanded", String(open));
+    menuToggle?.setAttribute("aria-label", label);
+    const menuLabel = menuToggle?.querySelector<HTMLElement>(".sr-only");
+    if (menuLabel) menuLabel.textContent = label;
+  };
+
   const render = (): void => {
     root.innerHTML = renderMarkup(language, route, detected);
     document.documentElement.lang = language;
+    updateMenu(false);
   };
 
   const navigate = (href: string): void => {
     window.history.pushState({}, "", href);
     route = routeFromPath(window.location.pathname);
     render();
-    const navigation = root.querySelector<HTMLElement>("[data-mobile-nav]");
-    const menuToggle = root.querySelector<HTMLButtonElement>("[data-menu-toggle]");
-    navigation?.classList.remove("is-open");
-    menuToggle?.setAttribute("aria-expanded", "false");
     window.scrollTo?.({ top: 0, behavior: "smooth" });
   };
 
@@ -292,10 +302,7 @@ export function startSite(): void {
     const menuTarget = target.closest<HTMLButtonElement>("[data-menu-toggle]");
     if (menuTarget) {
       const navigation = root.querySelector<HTMLElement>("[data-mobile-nav]");
-      const open = navigation?.classList.toggle("is-open") ?? false;
-      menuTarget.setAttribute("aria-expanded", String(open));
-      const menuLabel = menuTarget.querySelector<HTMLElement>(".sr-only");
-      if (menuLabel) menuLabel.textContent = open ? getCopy(language).nav.close : getCopy(language).nav.menu;
+      updateMenu(navigation ? !navigation.classList.contains("is-open") : false);
     }
   });
 
