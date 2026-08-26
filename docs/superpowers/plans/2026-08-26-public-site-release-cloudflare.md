@@ -191,3 +191,46 @@ describe("public site markup", () => {
 - [x] Step 5: Re-run the full pre-push checks, then push feat/public-release-site to origin.
 - [x] Step 6: Create the PR with gh pr create, including US-PUBLIC-001, summary, asset matrix, Cloudflare setup, test evidence, and the note that production deploy remains gated. Do not run wrangler deploy.
 - [ ] Step 7: Report PR URL and post-merge setup, then request one-time confirmation immediately before the first Cloudflare production deployment after the two GitHub Secrets exist.
+
+## Follow-up hardening tasks (2026-08-27)
+
+The implementation tasks above are already present on `feat/public-release-site`. These follow-up tasks are limited to concrete launch-readiness gaps found during re-audit; they do not add a browser console, API, account, billing, analytics, or production deployment.
+
+### Task 8: Release/Cloudflare Actionsの再実行性と権限を固める
+
+**Files:**
+- Modify: `.github/workflows/release-tag.yml`, `.github/workflows/site.yml`, `docs/deployment.md`
+- Add tests only when a workflow contract can be checked deterministically without network access.
+
+**Acceptance criteria:**
+- `workflow_dispatch` で既存タグを指定した再ビルドが、タグ側の package/Tauri/Cargo version を検証対象にできる。
+- Release workflowの権限は必要なjobに限定され、build jobへ不要な書き込み権限を渡さない。
+- Cloudflare本番デプロイの条件、Secrets名、PR/developでの非デプロイ条件が設定・ドキュメント・テスト間で一致する。
+- 実際のGitHub API変更、push、Release作成、Cloudflareデプロイ、Secretsの読み出しは行わない。
+
+### Task 9: 公開サイトのアクセシビリティと配布契約を再監査する
+
+**Files:**
+- Modify: `site/src/main.ts`, `site/src/content.ts`, `site/src/main.behavior.test.ts`, `site/src/main.test.ts`, `site/src/styles.css`, `site/build-contract.test.mjs`
+
+**Acceptance criteria:**
+- キーボード・支援技術からヘッダー、言語切り替え、モバイルナビゲーション、主要CTAの状態とラベルを判別できる。
+- 5ルート、日英切り替え、固定GitHub Release asset URL、未署名・AWS非公式・個人情報非収集の表示を維持する。
+- 新しい挙動変更が必要な場合は、先に失敗するテストを追加してから最小実装する。
+- サイトは外部ランタイムAPI、分析、アカウント、課金、Web版コンソールを追加しない。
+
+#### Task 9a: ヘッダー操作のアクセシブルな状態表示
+
+- [x] `site/src/main.ts`、必要な`site/src/content.ts`、behavior/unit test、CSSだけを対象にする。
+- [x] モバイルメニュー、言語切り替え、主要リンクのキーボード操作と支援技術向け状態・ラベルをテスト先行で監査する。
+
+#### Task 9b: 静的配布・法務表示の契約監査
+
+- [x] `site/src/main.ts`、`site/src/content.ts`、unit/build contract testだけを対象にする。
+- [x] 5ルート、固定Release asset名/URL、checksum、未署名、AWS非公式、個人情報非収集の表示と外部ランタイムAPI非使用を決定的に検査する。
+
+### Task 10: Follow-up全体検証
+
+- [x] Step 1: Task 8/9の差分をレビューし、ローカルのsite・TypeScript・Vitest・Rust・workflow構文チェックを実行する。
+- [x] Step 2: `git diff --check` と公開成果物のsecret/source-map/API混入検査を実行する。
+- [x] Step 3: push・merge・Cloudflare本番デプロイは別途ユーザー確認があるまで行わない。
