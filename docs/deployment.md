@@ -44,6 +44,14 @@ npx wrangler deploy
 - 手動実行: GitHub ActionsのPublic site workflowをmain refで実行する。別branchから手動実行してもdeploy jobは動かない。
 - developへのpush: Cloudflareへはデプロイしない。
 
+Public site workflowのdeploy jobは、`github.ref == refs/heads/main` かつ pull requestではない場合だけ動く。したがってPRではcheckだけが動き、developへのpushではこのworkflowのdeploy jobは動かず、Cloudflareへデプロイしない。認証情報は `CLOUDFLARE_API_TOKEN` と `CLOUDFLARE_ACCOUNT_ID` の2つをSecretsから渡す。
+
+Release Tag workflowの既定権限は `contents: read` とし、jobごとに次の権限へ限定する。
+
+- `prepare`: `contents: write`。タグの作成と、既存タグの再実行に必要な参照取得を行う。
+- `build`: `contents: read`。Tauri bundleをビルドし、Releaseへ直接書き込まない。
+- `publish`: `contents: write`。GitHub Releaseの作成とアセットのアップロードだけを行う。
+
 カスタムドメインはCloudflare DashboardでWorkerに割り当てる。アカウント固有のworkers.dev URLをリポジトリへハードコードしない。
 
 ## GitHub Releaseの動き
@@ -60,6 +68,8 @@ package.jsonのversionを上げてmainへ反映すると、Release Tag workflow�
 - SHA256SUMS.txt
 
 既存tagのビルドが途中で失敗した場合は、Release Tag workflowをActions画面から手動実行し、version入力へ0.1.1のようにvなしで指定する。手動実行はtagがすでに存在しても再ビルドする。
+
+既存タグ (`v<version>`) を再ビルドする場合、prepare jobはそのタグをfetchしてdetached checkoutし、タグ側の `package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` のversion一致を `release:check` で検証してからbuildする。workflow_dispatchを実行したブランチのversionではなく、指定タグのプロジェクトversionを検証対象にする。
 
 初回bundleはコード署名・macOS notarizationをしていない。ユーザーにはOSの警告が表示される可能性と、Releaseのchecksum・ソースを確認することを案内する。署名済みとは表記しない。
 

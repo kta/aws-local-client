@@ -36,7 +36,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run site:check
-      - run: node --test site/build-contract.test.mjs
+      - run: node --test site/build-contract.test.mjs scripts/workflow-contract.node.mjs
 
   deploy:
     name: Deploy public site

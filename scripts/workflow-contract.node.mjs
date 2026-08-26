@@ -1,0 +1,92 @@
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+function read(relativePath) {
+  return readFileSync(resolve(root, relativePath), "utf8");
+}
+
+function jobBlock(workflow, jobName) {
+  const marker = `\n  ${jobName}:\n`;
+  const start = workflow.indexOf(marker);
+  assert.notEqual(start, -1, `missing jobs.${jobName}`);
+
+  const bodyStart = start + marker.length;
+  const remainder = workflow.slice(bodyStart);
+  const nextJob = remainder.search(/\n  [A-Za-z0-9_-]+:\n/);
+  return nextJob === -1 ? remainder : remainder.slice(0, nextJob);
+}
+
+const releaseWorkflow = read(".github/workflows/release-tag.yml");
+const siteWorkflow = read(".github/workflows/site.yml");
+const deploymentDocs = read("docs/deployment.md");
+
+test("manual release reruns validate the selected tag before release checks", () => {
+  const dispatch = releaseWorkflow.indexOf(
+    'elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then',
+  );
+  assert.notEqual(dispatch, -1, "missing workflow_dispatch branch");
+
+  const remoteTagCheck = releaseWorkflow.indexOf(
+    'git ls-remote --exit-code origin "refs/tags/$tag"',
+    dispatch,
+  );
+  const fetchTag = releaseWorkflow.indexOf(
+    'git fetch --no-tags origin "refs/tags/$tag:refs/tags/$tag"',
+    dispatch,
+  );
+  const checkoutTag = releaseWorkflow.indexOf(
+    'git checkout --detach "$tag"',
+    dispatch,
+  );
+  const releaseCheck = releaseWorkflow.indexOf("npm run release:check", dispatch);
+
+  assert.ok(remoteTagCheck > dispatch, "manual runs must check the remote tag");
+  assert.ok(fetchTag > remoteTagCheck, "manual runs must fetch the selected tag");
+  assert.ok(checkoutTag > fetchTag, "manual runs must check out the selected tag");
+  assert.ok(
+    releaseCheck > checkoutTag,
+    "release version validation must run against the selected tag",
+  );
+});
+
+test("release write permissions are limited to tag preparation and publishing", () => {
+  assert.match(releaseWorkflow, /^permissions:\n  contents: read$/m);
+
+  const prepare = jobBlock(releaseWorkflow, "prepare");
+  const build = jobBlock(releaseWorkflow, "build");
+  const publish = jobBlock(releaseWorkflow, "publish");
+
+  assert.match(prepare, /^    permissions:\n      contents: write$/m);
+  assert.match(build, /^    permissions:\n      contents: read$/m);
+  assert.match(publish, /^    permissions:\n      contents: write$/m);
+  assert.doesNotMatch(build, /contents: write/);
+});
+
+test("Cloudflare deployment gate, secrets, and docs stay aligned", () => {
+  const deploy = jobBlock(siteWorkflow, "deploy");
+
+  assert.match(
+    deploy,
+    /if: github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request'/,
+  );
+  assert.match(siteWorkflow, /node --test site\/build-contract\.test\.mjs scripts\/workflow-contract\.node\.mjs/);
+  assert.match(siteWorkflow, /apiToken: \$\{\{ secrets\.CLOUDFLARE_API_TOKEN \}\}/);
+  assert.match(siteWorkflow, /accountId: \$\{\{ secrets\.CLOUDFLARE_ACCOUNT_ID \}\}/);
+
+  assert.match(deploymentDocs, /CLOUDFLARE_API_TOKEN/);
+  assert.match(deploymentDocs, /CLOUDFLARE_ACCOUNT_ID/);
+  assert.match(deploymentDocs, /PR:.*Cloudflareへは接続しない/);
+  assert.match(deploymentDocs, /developへのpush: Cloudflareへはデプロイしない/);
+  assert.match(deploymentDocs, /prepare.*contents: write/s);
+  assert.match(deploymentDocs, /build.*contents: read/s);
+  assert.match(deploymentDocs, /publish.*contents: write/s);
+  assert.match(
+    deploymentDocs,
+    /既存タグ.*タグ側.*package\.json.*tauri\.conf\.json.*Cargo\.toml/s,
+  );
+});
