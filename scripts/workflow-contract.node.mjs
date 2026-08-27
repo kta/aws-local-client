@@ -65,6 +65,44 @@ test("manual release reruns validate the selected tag before release checks", ()
   );
 });
 
+test("manual release reruns reject a missing tag without creating one", () => {
+  const dispatchBranch = releaseWorkflow.match(
+    /elif \[ "\$EVENT_NAME" = "workflow_dispatch" \]; then([\s\S]*?)\n\s*else\n\s*version="\$\(node -p/,
+  )?.[1];
+  assert.ok(dispatchBranch, "missing workflow_dispatch version branch");
+
+  const missingTagBranch = dispatchBranch.match(
+    /if git ls-remote --exit-code origin "refs\/tags\/\$tag" >\/dev\/null 2>&1; then[\s\S]*?\n\s*else\n([\s\S]*?)\n\s*fi/,
+  )?.[1];
+  assert.ok(missingTagBranch, "missing workflow_dispatch missing-tag branch");
+  assert.match(
+    missingTagBranch,
+    /echo "::error::[^"\n]*tag[^"\n]*(?:does not exist|not exist)/i,
+    "missing tags must produce a clear workflow error",
+  );
+  assert.match(missingTagBranch, /\bexit 1\b/);
+  assert.doesNotMatch(missingTagBranch, /\bgit\s+(?:tag|push)\b/);
+
+  const mainPushBranch = releaseWorkflow.match(
+    /\n\s*else\n\s*version="\$\(node -p "require\('\.\/package\.json'\)\.version"\)"([\s\S]*?)\n\s*fi/,
+  )?.[1];
+  assert.ok(mainPushBranch, "missing main push version branch");
+  assert.match(mainPushBranch, /create_tag=true/);
+  assert.match(
+    releaseWorkflow,
+    /if \[ "\$create_tag" = "true" \]; then[\s\S]*git tag "\$tag"[\s\S]*git push origin "\$tag"/,
+    "main missing-tag handling must retain tag creation",
+  );
+});
+
+test("release docs describe existing-tag manual rebuilds", () => {
+  assert.match(deploymentDocs, /workflow_dispatch.*既存tag.*再ビルド/s);
+  assert.match(
+    deploymentDocs,
+    /指定したtagが存在しない場合.*失敗.*tag作成.*build.*publish/s,
+  );
+});
+
 test("release write permissions are limited to tag preparation and publishing", () => {
   assert.match(releaseWorkflow, /^permissions:\n  contents: read$/m);
 

@@ -57,7 +57,8 @@ jobs:
               git fetch --no-tags origin "refs/tags/$tag:refs/tags/$tag"
               git checkout --detach "$tag"
             else
-              create_tag=true
+              echo "::error::Release tag '$tag' does not exist; workflow_dispatch requires an existing tag."
+              exit 1
             fi
           else
             version="$(node -p "require('./package.json').version")"

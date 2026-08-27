@@ -69,9 +69,11 @@ package.jsonのversionを上げてmainへ反映すると、Release Tag workflow�
 - neo-localstack-desktop-linux-x64.deb
 - SHA256SUMS.txt
 
-既存tagのビルドが途中で失敗した場合は、Release Tag workflowをActions画面から手動実行し、version入力へ0.1.1のようにvなしで指定する。手動実行はtagがすでに存在しても再ビルドする。
+既存tagのビルドが途中で失敗した場合は、Release Tag workflowの `workflow_dispatch` をActions画面から手動実行し、version入力へ0.1.1のようにvなしで指定する。手動実行は指定した既存tagを再ビルドする。
 
 既存タグ (`v<version>`) を再ビルドする場合、prepare jobはそのタグをfetchしてdetached checkoutし、タグ側の `package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` のversion一致を `release:check` で検証してからbuildする。workflow_dispatchを実行したブランチのversionではなく、指定タグのプロジェクトversionを検証対象にする。
+
+指定したtagが存在しない場合、workflow_dispatchは失敗し、実行元branchからのtag作成、build、publishへ進まない。
 
 初回bundleはコード署名・macOS notarizationをしていない。ユーザーにはOSの警告が表示される可能性と、Releaseのchecksum・ソースを確認することを案内する。署名済みとは表記しない。
 
