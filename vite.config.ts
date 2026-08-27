@@ -11,6 +11,13 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./src/test-setup.ts"],
-    exclude: ["**/node_modules/**", "**/dist/**", "**/.claude/**", "**/src-tauri/**"],
+    exclude: [
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/.claude/**",
+      "**/src-tauri/**",
+      "**/site/build-contract.test.mjs",
+      "**/scripts/check-version.test.mjs",
+    ],
   },
 });

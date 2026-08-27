@@ -1,10 +1,10 @@
 [package]
 name = "app"
-version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
-license = ""
-repository = ""
+version = "0.1.1"
+description = "AWS-console-style desktop client for local AWS emulators"
+authors = ["Tetsuya Sakakibara"]
+license = "MIT"
+repository = "https://github.com/kta/aws-local-client"
 edition = "2021"
 rust-version = "1.77.2"
 

@@ -25,6 +25,18 @@ jobs:
       - run: npx vitest run
       - run: npm run build
 
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run site:check
+      - run: node --test site/build-contract.test.mjs
+
   rust:
     runs-on: ubuntu-latest
     steps:
