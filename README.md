@@ -68,6 +68,19 @@ npm install
 npm run tauri dev
 ```
 
+## macOS アプリとしてビルド・インストール
+
+```bash
+make dmg            # dmg を生成(= npm ci && npm run tauri build -- --bundles dmg)
+make install-app    # ビルド済み .app を /Applications にコピー
+make dmg-universal  # Intel + Apple Silicon 両対応(要: rustup target add x86_64-apple-darwin)
+```
+
+- 成果物: `src-tauri/target/release/bundle/dmg/*.dmg`(`.app` は `bundle/macos/`)。
+- dmg を開いて `.app` を `/Applications` にドラッグしてもインストールできる。
+- 未署名・未公証のため、初回に Gatekeeper に止められたら右クリック →「開く」、または
+  `xattr -dr com.apple.quarantine /Applications/neo-localstack-desktop.app` を実行する。
+
 ## テスト
 
 ### 単体テスト・型チェック
